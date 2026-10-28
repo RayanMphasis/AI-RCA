@@ -1,7 +1,0 @@
-LOG_FILE_PATH = "../logs/application.log"
-
-DEFAULT_SEVERITY = "High"
-
-ERROR_THRESHOLD = 50
-
-WARNING_THRESHOLD = 20
