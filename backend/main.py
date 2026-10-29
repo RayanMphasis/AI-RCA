@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 import logging
 
 from response_builder import success_response
@@ -10,8 +11,10 @@ from services.incident_service import (
     get_incident_history
 )
 from services.alert_service import get_alert
-from services.report_service import get_report
+from services.report_service import get_reports
 from services.summary_service import get_summary
+from services.log_service import get_logs
+from services.recommendation_service import get_recommendations
 
 logging.basicConfig(
     filename="application.log",
@@ -20,6 +23,14 @@ logging.basicConfig(
 )
 
 app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/")
@@ -43,11 +54,9 @@ def analyze():
 @app.get("/incidents")
 def incidents():
 
-    incidents_data = get_all_incidents()
-
     return success_response(
         {
-            "incidents": incidents_data
+            "incidents": get_all_incidents()
         }
     )
 
@@ -76,31 +85,28 @@ def summary():
     incidents = get_all_incidents()
 
     high = len([
-        incident
-        for incident in incidents
-        if str(
-            incident.get("severity", "")
-        ).lower() == "high"
+        i for i in incidents
+        if str(i.get("severity", "")).lower() == "high"
     ])
 
     medium = len([
-        incident
-        for incident in incidents
-        if str(
-            incident.get("severity", "")
-        ).lower() == "medium"
+        i for i in incidents
+        if str(i.get("severity", "")).lower() == "medium"
     ])
 
     low = len([
-        incident
-        for incident in incidents
-        if str(
-            incident.get("severity", "")
-        ).lower() == "low"
+        i for i in incidents
+        if str(i.get("severity", "")).lower() == "low"
+    ])
+
+    critical = len([
+        i for i in incidents
+        if str(i.get("severity", "")).lower() == "critical"
     ])
 
     return {
         "total_incidents": len(incidents),
+        "critical_severity": critical,
         "high_severity": high,
         "medium_severity": medium,
         "low_severity": low
@@ -112,34 +118,23 @@ def severity():
 
     incidents = get_all_incidents()
 
-    high = len([
-        incident
-        for incident in incidents
-        if str(
-            incident.get("severity", "")
-        ).lower() == "high"
-    ])
-
-    medium = len([
-        incident
-        for incident in incidents
-        if str(
-            incident.get("severity", "")
-        ).lower() == "medium"
-    ])
-
-    low = len([
-        incident
-        for incident in incidents
-        if str(
-            incident.get("severity", "")
-        ).lower() == "low"
-    ])
-
     return {
-        "high": high,
-        "medium": medium,
-        "low": low
+        "critical": len([
+            i for i in incidents
+            if str(i.get("severity", "")).lower() == "critical"
+        ]),
+        "high": len([
+            i for i in incidents
+            if str(i.get("severity", "")).lower() == "high"
+        ]),
+        "medium": len([
+            i for i in incidents
+            if str(i.get("severity", "")).lower() == "medium"
+        ]),
+        "low": len([
+            i for i in incidents
+            if str(i.get("severity", "")).lower() == "low"
+        ])
     }
 
 
@@ -170,9 +165,34 @@ def alerts():
     )
 
 
-@app.get("/report")
+@app.get("/logs")
+def logs():
+
+    return success_response(
+        {
+            "logs": get_logs()
+        }
+    )
+
+
+@app.get("/recommendations")
+def recommendations():
+
+    return {
+        "recommendations": get_recommendations()
+    }
+
+
+@app.get("/reports")
 def report():
 
     return success_response(
-        get_report()
+        {
+            "reports": get_reports()
+        }
     )
+
+
+print("\nREGISTERED ROUTES:")
+for route in app.routes:
+    print(route.path)

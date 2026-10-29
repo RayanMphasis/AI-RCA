@@ -1,5 +1,12 @@
-from report_generator import generate_report
+from database import supabase
 
+def get_reports():
 
-def get_report():
-    return generate_report()
+    response = (
+        supabase
+        .table("reports")
+        .select("*")
+        .execute()
+    )
+
+    return response.data

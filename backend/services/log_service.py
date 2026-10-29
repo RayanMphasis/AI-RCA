@@ -1,5 +1,11 @@
-from log_parser import read_logs
-
+from database import supabase
 
 def get_logs():
-    return read_logs()
+    response = (
+        supabase
+        .table("logs")
+        .select("*")
+        .execute()
+    )
+
+    return response.data
