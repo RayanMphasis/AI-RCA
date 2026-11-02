@@ -28,6 +28,7 @@ def get_all_incidents():
             select(Incident)
             .order_by(Incident.created_at.desc())
         )
+        statement = select(Incident)
 
         incidents = db.scalars(statement).all()
 

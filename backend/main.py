@@ -19,6 +19,7 @@ from services.alert_service import get_alert
 from services.report_service import get_reports
 from services.summary_service import get_summary
 from services.log_service import get_logs, create_log
+from services.log_service import get_logs
 from services.recommendation_service import get_recommendations
 
 logging.basicConfig(
@@ -219,6 +220,10 @@ def add_log(log: LogCreate):
             "log": created_log
         }
     )
+
+@app.get("/recommendations")
+def recommendations():
+
 
 @app.get("/recommendations")
 def recommendations():
