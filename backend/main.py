@@ -18,7 +18,7 @@ from services.incident_service import (
 from services.alert_service import get_alert
 from services.report_service import get_reports
 from services.summary_service import get_summary
-from services.log_service import get_logs, create_log
+from services.log_service import get_logs
 from services.recommendation_service import get_recommendations
 
 logging.basicConfig(
@@ -208,17 +208,6 @@ def logs():
         }
     )
 
-@app.post("/logs", status_code=201)
-def add_log(log: LogCreate):
-    created_log = create_log(
-        log.model_dump()
-    )
-
-    return success_response(
-        {
-            "log": created_log
-        }
-    )
 
 @app.get("/recommendations")
 def recommendations():
