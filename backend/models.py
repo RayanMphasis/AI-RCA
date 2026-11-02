@@ -1,0 +1,208 @@
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text
+)
+
+from database import Base
+
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+
+class Log(Base):
+    __tablename__ = "logs"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    incident_id = Column(
+        Integer,
+        ForeignKey("incidents.id"),
+        nullable=True,
+        index=True
+    )
+
+    timestamp = Column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+        index=True
+    )
+
+    service_name = Column(
+        String(100),
+        nullable=False,
+        default="unknown",
+        index=True
+    )
+
+    severity = Column(
+        String(20),
+        nullable=False,
+        default="INFO",
+        index=True
+    )
+
+    status_code = Column(
+        Integer,
+        nullable=True,
+        index=True
+    )
+
+    latency_ms = Column(
+        Float,
+        nullable=True
+    )
+
+    cpu_usage = Column(
+        Float,
+        nullable=True
+    )
+
+    memory_usage = Column(
+        Float,
+        nullable=True
+    )
+
+    message = Column(
+        Text,
+        nullable=False
+    )
+
+
+class Incident(Base):
+    __tablename__ = "incidents"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    service = Column(
+        String(100),
+        nullable=False,
+        index=True
+    )
+
+    root_cause = Column(
+        Text,
+        nullable=False
+    )
+
+    severity = Column(
+        String(20),
+        nullable=False,
+        index=True
+    )
+
+    status = Column(
+        String(30),
+        nullable=False,
+        default="OPEN",
+        index=True
+    )
+
+    anomaly_score = Column(
+        Float,
+        nullable=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+        index=True
+    )
+
+
+class Recommendation(Base):
+    __tablename__ = "recommendations"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    incident_id = Column(
+        Integer,
+        ForeignKey("incidents.id"),
+        nullable=True,
+        index=True
+    )
+
+    recommendation = Column(
+        Text,
+        nullable=False
+    )
+
+    confidence_score = Column(
+        Float,
+        nullable=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False
+    )
+
+
+class Report(Base):
+    __tablename__ = "reports"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    incident_id = Column(
+        Integer,
+        ForeignKey("incidents.id"),
+        nullable=True,
+        index=True
+    )
+
+    alert = Column(
+        Text,
+        nullable=True
+    )
+
+    severity = Column(
+        String(20),
+        nullable=True
+    )
+
+    root_cause = Column(
+        Text,
+        nullable=False
+    )
+
+    recommendation = Column(
+        Text,
+        nullable=True
+    )
+
+    confidence_score = Column(
+        Float,
+        nullable=True
+    )
+
+    generated_at = Column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False
+    )

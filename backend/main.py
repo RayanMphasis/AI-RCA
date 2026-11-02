@@ -2,6 +2,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import logging
 
+from database import Base, engine
+import models
+
 from response_builder import success_response
 
 from services.analysis_service import get_analysis
@@ -23,6 +26,8 @@ logging.basicConfig(
 )
 
 app = FastAPI()
+
+Base.metadata.create_all(bind=engine)
 
 app.add_middleware(
     CORSMiddleware,
@@ -144,7 +149,7 @@ def status():
     return {
         "system": "running",
         "rca_engine": "active",
-        "database": "supabase",
+        "database": "sqlite",
         "log_monitoring": "active"
     }
 

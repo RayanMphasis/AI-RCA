@@ -1,16 +1,30 @@
-import os
-from dotenv import load_dotenv
-from supabase import create_client
+from sqlalchemy import create_engine
+from sqlalchemy.orm import declarative_base, sessionmaker
 
-load_dotenv()
 
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+DATABASE_URL = "sqlite:///./rca.db"
 
-print("SUPABASE_URL =", SUPABASE_URL)
-print("SUPABASE_KEY Present =", bool(SUPABASE_KEY))
 
-supabase = create_client(
-    SUPABASE_URL,
-    SUPABASE_KEY
+engine = create_engine(
+    DATABASE_URL,
+    connect_args={"check_same_thread": False}
 )
+
+
+SessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    bind=engine
+)
+
+
+Base = declarative_base()
+
+
+def get_db():
+    db = SessionLocal()
+
+    try:
+        yield db
+    finally:
+        db.close()
