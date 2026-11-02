@@ -1,8 +1,6 @@
 from rca import analyze_log
 from summary_manager import get_log_summary
-from services.recommendation_service import (
-    get_recommendation
-)
+from services.recommendation_service import get_recommendations
 from config import (
     ERROR_THRESHOLD,
     WARNING_THRESHOLD
@@ -41,5 +39,5 @@ def generate_alert():
         "alert": alert,
         "severity": severity,
         "root_cause": root_cause,
-        "recommendations": get_recommendation(root_cause)
+        "recommendations": get_recommendations
     }

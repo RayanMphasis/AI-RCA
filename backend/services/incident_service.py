@@ -1,4 +1,4 @@
-from app.database import supabase
+from database import supabase
 
 
 def get_all_incidents():
