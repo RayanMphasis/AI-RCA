@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
 import logging
 
 from database import Base, engine
@@ -16,6 +18,7 @@ from services.incident_service import (
 from services.alert_service import get_alert
 from services.report_service import get_reports
 from services.summary_service import get_summary
+from services.log_service import get_logs, create_log
 from services.log_service import get_logs
 from services.recommendation_service import get_recommendations
 
@@ -36,6 +39,33 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+class LogCreate(BaseModel):
+    incident_id: int | None = None
+    service_name: str = Field(
+        min_length=1,
+        max_length=100
+    )
+    severity: str = Field(
+        min_length=1,
+        max_length=20
+    )
+    status_code: int | None = None
+    latency_ms: float | None = Field(
+        default=None,
+        ge=0
+    )
+    cpu_usage: float | None = Field(
+        default=None,
+        ge=0,
+        le=100
+    )
+    memory_usage: float | None = Field(
+        default=None,
+        ge=0,
+        le=100
+    )
+    message: str = Field(min_length=1)
 
 
 @app.get("/")
@@ -178,6 +208,21 @@ def logs():
             "logs": get_logs()
         }
     )
+
+@app.post("/logs", status_code=201)
+def add_log(log: LogCreate):
+    created_log = create_log(
+        log.model_dump()
+    )
+
+    return success_response(
+        {
+            "log": created_log
+        }
+    )
+
+@app.get("/recommendations")
+def recommendations():
 
 
 @app.get("/recommendations")

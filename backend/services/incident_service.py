@@ -24,6 +24,10 @@ def get_all_incidents():
     db = SessionLocal()
 
     try:
+        statement = (
+            select(Incident)
+            .order_by(Incident.created_at.desc())
+        )
         statement = select(Incident)
 
         incidents = db.scalars(statement).all()
@@ -52,6 +56,8 @@ def create_new_incident():
         db.commit()
         db.refresh(incident)
 
+        # Supabase insert previously returned a list.
+        # Keep the same response shape for the frontend.
         return [serialize_incident(incident)]
 
     except Exception:
