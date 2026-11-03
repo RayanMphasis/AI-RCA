@@ -1,33 +1,78 @@
-import re
-from log_parser import read_logs
+from services.log_service import get_logs
 
 
 def get_log_summary():
 
-    logs = read_logs()
+    logs = get_logs()
 
-    level_pattern = r"\b(INFO|ERROR|WARNING|DEBUG|CRITICAL|FATAL|TRACE)\b"
+    total_logs = len(logs)
 
-    levels = re.findall(level_pattern, logs)
+    error_count = len(
+        [
+            log
+            for log in logs
+            if str(log["severity"]).upper() == "ERROR"
+        ]
+    )
 
-    total_logs = len(levels)
+    warning_count = len(
+        [
+            log
+            for log in logs
+            if str(log["severity"]).upper() == "WARNING"
+        ]
+    )
 
-    summary = {}
+    info_count = len(
+        [
+            log
+            for log in logs
+            if str(log["severity"]).upper() == "INFO"
+        ]
+    )
 
-    for level in set(levels):
+    critical_count = len(
+        [
+            log
+            for log in logs
+            if str(log["severity"]).upper() == "CRITICAL"
+        ]
+    )
 
-        count = levels.count(level)
+    return {
 
-        summary[f"{level.lower()}_count"] = count
+        "total_logs": total_logs,
 
-        percentage = (
-            round((count / total_logs) * 100, 2)
-            if total_logs > 0
-            else 0
-        )
+        "error_count": error_count,
+        "warning_count": warning_count,
+        "info_count": info_count,
+        "critical_count": critical_count,
 
-        summary[f"{level.lower()}_percentage"] = percentage
+        "error_percentage":
+            round(
+                (error_count / total_logs) * 100,
+                2
+            )
+            if total_logs > 0 else 0,
 
-    summary["total_logs"] = total_logs
+        "warning_percentage":
+            round(
+                (warning_count / total_logs) * 100,
+                2
+            )
+            if total_logs > 0 else 0,
 
-    return summary
+        "info_percentage":
+            round(
+                (info_count / total_logs) * 100,
+                2
+            )
+            if total_logs > 0 else 0,
+
+        "critical_percentage":
+            round(
+                (critical_count / total_logs) * 100,
+                2
+            )
+            if total_logs > 0 else 0
+    }

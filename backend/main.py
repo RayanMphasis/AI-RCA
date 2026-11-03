@@ -1,10 +1,13 @@
+from dbm import sqlite3
+
+from models.request_model import IncidentCreate,ReportCreate, RecommendationCreate
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 import logging
 
-from database import Base, engine
+from database import Base, engine, get_db
 import models
 
 from response_builder import success_response
@@ -13,13 +16,22 @@ from services.analysis_service import get_analysis
 from services.incident_service import (
     get_all_incidents,
     create_new_incident,
-    get_incident_history
+    get_incident_history,
+    serialize_incident
 )
 from services.alert_service import get_alert
-from services.report_service import get_reports
+from services.report_service import create_new_report, get_reports
 from services.summary_service import get_summary
-from services.log_service import get_logs
-from services.recommendation_service import get_recommendations
+from services.log_service import create_new_log, get_logs, get_logs_by_incident
+from services.recommendation_service import (
+    get_recommendations,
+    create_new_recommendation
+)
+from sqlalchemy import select
+from database import SessionLocal
+from db_models import Incident
+from db_models import Log
+from services.log_service import serialize_log
 
 logging.basicConfig(
     filename="application.log",
@@ -93,6 +105,29 @@ def incidents():
             "incidents": get_all_incidents()
         }
     )
+
+@app.get("/logs/{incident_id}")
+def get_incident_logs(
+    incident_id: int
+):
+
+    return {
+        "success": True,
+        "data": {
+            "logs": get_logs_by_incident(
+                incident_id
+            )
+        }
+    }
+
+@app.post("/incidents")
+def create_incident(incident: IncidentCreate):
+
+    return {
+        "success": True,
+        "message": "Incident created successfully",
+        "data": create_new_incident(incident)
+    }
 
 
 @app.get("/create-incident")
@@ -198,7 +233,6 @@ def alerts():
         get_alert()
     )
 
-
 @app.get("/logs")
 def logs():
 
@@ -209,6 +243,46 @@ def logs():
     )
 
 
+
+@app.get("/logs/{incident_id}")
+def get_incident_logs(
+    incident_id: int
+):
+
+    db = SessionLocal()
+
+    try:
+
+        logs = db.scalars(
+            select(Log).where(
+                Log.incident_id == incident_id
+            )
+        ).all()
+
+        return {
+            "success": True,
+            "data": {
+                "logs": [
+                    serialize_log(log)
+                    for log in logs
+                ]
+            }
+        }
+
+    finally:
+        db.close()
+
+@app.post("/logs")
+def create_log(
+    log: LogCreate
+):
+
+    return {
+        "success": True,
+        "message": "Log created successfully",
+        "data": create_new_log(log)
+    }
+
 @app.get("/recommendations")
 def recommendations():
 
@@ -217,6 +291,18 @@ def recommendations():
     }
 
 
+@app.post("/recommendations")
+def create_recommendation(
+    recommendation: RecommendationCreate
+):
+
+    return {
+        "success": True,
+        "message": "Recommendation created successfully",
+        "data": create_new_recommendation(
+            recommendation
+        )
+    }
 @app.get("/reports")
 def report():
 
@@ -226,7 +312,44 @@ def report():
         }
     )
 
+@app.post("/reports")
+def create_report(
+    report: ReportCreate
+):
+
+    return {
+        "success": True,
+        "message": "Report created successfully",
+        "data": create_new_report(
+            report
+        )
+    }
+
+@app.get("/dashboard")
+def dashboard():
+
+    return {
+        "summary": summary(),
+        "severity": severity(),
+        "status": status(),
+        "alerts": get_alert(),
+        "incidents": get_all_incidents(),
+        "recommendations": get_recommendations(),
+        "reports": get_reports(),
+        "logs": get_logs()
+    }
+
 
 print("\nREGISTERED ROUTES:")
 for route in app.routes:
     print(route.path)
+
+
+
+
+
+
+
+
+
+

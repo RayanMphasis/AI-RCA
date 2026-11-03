@@ -1,7 +1,7 @@
 from sqlalchemy import select
 
 from database import SessionLocal
-from models import Incident
+from db_models import Incident
 
 
 def serialize_incident(incident):
@@ -41,23 +41,21 @@ def get_all_incidents():
         db.close()
 
 
-def create_new_incident():
+def create_new_incident(data):
     db = SessionLocal()
 
     try:
         incident = Incident(
-            service="payment",
-            root_cause="Database Issue",
-            severity="High",
-            status="OPEN"
+          service=data.service_name,
+          root_cause=data.root_cause,
+          severity=data.severity,
+          status=data.status
         )
 
         db.add(incident)
         db.commit()
         db.refresh(incident)
 
-        # Supabase insert previously returned a list.
-        # Keep the same response shape for the frontend.
         return [serialize_incident(incident)]
 
     except Exception:

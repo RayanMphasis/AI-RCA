@@ -1,12 +1,33 @@
-def detect_root_cause(log_content):
+def detect_root_cause(logs):
 
-    if "Database Connection Failed" in log_content:
-        return "Database Issue"
+    for log in logs:
 
-    elif "Memory Usage High" in log_content:
-        return "Memory Issue"
+        message = str(
+            log.get("message", "")
+        ).lower()
 
-    elif "Service Timeout" in log_content:
-        return "Network Issue"
+        if (
+            "database" in message
+            or "connection pool" in message
+            or "postgresql" in message
+        ):
+            return "Database Issue"
+
+        elif (
+            "memory" in message
+        ):
+            return "Memory Issue"
+
+        elif (
+            "timeout" in message
+            or "latency" in message
+        ):
+            return "Network Issue"
+
+        elif (
+            "kafka" in message
+            or "consumer lag" in message
+        ):
+            return "Kafka Issue"
 
     return "Unknown Root Cause"

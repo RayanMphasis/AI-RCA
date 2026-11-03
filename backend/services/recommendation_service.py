@@ -1,54 +1,64 @@
 from sqlalchemy import select
 
 from database import SessionLocal
-from models import Recommendation
+from db_models import Recommendation
 
 
-def serialize_recommendation(item):
+def serialize_recommendation(recommendation):
+
     return {
-        "id": item.id,
-        "incident_id": item.incident_id,
-        "recommendation": item.recommendation,
-        "confidence_score": item.confidence_score,
+        "id": recommendation.id,
+        "incident_id": recommendation.incident_id,
+        "recommendation": recommendation.recommendation,
+        "confidence_score": recommendation.confidence_score,
         "created_at": (
-            item.created_at.isoformat()
-            if item.created_at
+            recommendation.created_at.isoformat()
+            if recommendation.created_at
             else None
         )
     }
 
 
 def get_recommendations():
+
     db = SessionLocal()
 
     try:
-        statement = (
-            select(Recommendation)
-            .order_by(Recommendation.created_at.desc())
-        )
 
-        recommendations = db.scalars(statement).all()
+        recommendations = db.scalars(
+            select(Recommendation)
+        ).all()
 
         return [
-            serialize_recommendation(item)
-            for item in recommendations
+            serialize_recommendation(r)
+            for r in recommendations
         ]
 
     finally:
         db.close()
 
 
-def create_recommendation(data):
+def create_new_recommendation(data):
+
     db = SessionLocal()
 
     try:
-        recommendation = Recommendation(**data)
+
+        recommendation = Recommendation(
+            incident_id=data.incident_id,
+            recommendation=data.recommendation,
+            confidence_score=data.confidence_score
+        )
 
         db.add(recommendation)
         db.commit()
         db.refresh(recommendation)
 
-        return serialize_recommendation(recommendation)
+        return [
+            serialize_recommendation(
+                recommendation
+            )
+        ]
 
     except Exception:
         db.rollback()

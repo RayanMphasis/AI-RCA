@@ -1,8 +1,8 @@
 from sqlalchemy import select
 
 from database import SessionLocal
-from models import Log
-
+from db_models import Log
+from sqlalchemy import select
 
 def serialize_log(log):
     return {
@@ -24,15 +24,14 @@ def serialize_log(log):
 
 
 def get_logs():
+
     db = SessionLocal()
 
     try:
-        statement = (
-            select(Log)
-            .order_by(Log.timestamp.desc())
-        )
 
-        logs = db.scalars(statement).all()
+        logs = db.scalars(
+            select(Log)
+        ).all()
 
         return [
             serialize_log(log)
@@ -42,23 +41,50 @@ def get_logs():
     finally:
         db.close()
 
+def get_logs_by_incident(
+    incident_id: int
+):
 
-def create_log(log_data):
     db = SessionLocal()
 
     try:
-        data = dict(log_data)
 
-        if data.get("severity"):
-            data["severity"] = data["severity"].upper()
+        logs = db.scalars(
+            select(Log).where(
+                Log.incident_id == incident_id
+            )
+        ).all()
 
-        new_log = Log(**data)
+        return [
+            serialize_log(log)
+            for log in logs
+        ]
 
-        db.add(new_log)
+    finally:
+        db.close()
+
+def create_new_log(data):
+
+    db = SessionLocal()
+
+    try:
+
+        log = Log(
+            incident_id=data.incident_id,
+            service_name=data.service_name,
+            severity=data.severity,
+            status_code=data.status_code,
+            latency_ms=data.latency_ms,
+            cpu_usage=data.cpu_usage,
+            memory_usage=data.memory_usage,
+            message=data.message
+        )
+
+        db.add(log)
         db.commit()
-        db.refresh(new_log)
+        db.refresh(log)
 
-        return serialize_log(new_log)
+        return serialize_log(log)
 
     except Exception:
         db.rollback()

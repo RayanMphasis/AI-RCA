@@ -1,18 +1,16 @@
 from sqlalchemy import select
 
 from database import SessionLocal
-from models import Report
+from db_models import Report
 
 
 def serialize_report(report):
+
     return {
         "id": report.id,
-        "incident_id": report.incident_id,
         "alert": report.alert,
         "severity": report.severity,
         "root_cause": report.root_cause,
-        "recommendation": report.recommendation,
-        "confidence_score": report.confidence_score,
         "generated_at": (
             report.generated_at.isoformat()
             if report.generated_at
@@ -22,36 +20,45 @@ def serialize_report(report):
 
 
 def get_reports():
+
     db = SessionLocal()
 
     try:
-        statement = (
-            select(Report)
-            .order_by(Report.generated_at.desc())
-        )
 
-        reports = db.scalars(statement).all()
+        reports = db.scalars(
+            select(Report)
+        ).all()
 
         return [
-            serialize_report(report)
-            for report in reports
+            serialize_report(r)
+            for r in reports
         ]
 
     finally:
         db.close()
 
 
-def create_report(data):
+def create_new_report(data):
+
     db = SessionLocal()
 
     try:
-        report = Report(**data)
+
+        report = Report(
+            alert=data.alert,
+            severity=data.severity,
+            root_cause=data.root_cause
+        )
 
         db.add(report)
         db.commit()
         db.refresh(report)
 
-        return serialize_report(report)
+        return [
+            serialize_report(
+                report
+            )
+        ]
 
     except Exception:
         db.rollback()

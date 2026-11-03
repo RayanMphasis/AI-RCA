@@ -39,5 +39,5 @@ def generate_alert():
         "alert": alert,
         "severity": severity,
         "root_cause": root_cause,
-        "recommendations": get_recommendations
+        "recommendations": get_recommendations()
     }
