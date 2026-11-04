@@ -31,3 +31,14 @@ backend/**/.mypy_cache/
 *.bak
 *.swp
 *.swo
+backend/venv/
+venv/
+__pycache__/
+*.pyc
+.env
+*.db
+*.db-journal
+*.log
+node_modules/
+dist/
+build/
