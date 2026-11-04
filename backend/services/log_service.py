@@ -2,56 +2,34 @@ from sqlalchemy import select
 
 from database import SessionLocal
 from db_models import Log
-from sqlalchemy import select
+
 
 def serialize_log(log):
     return {
         "id": log.id,
         "incident_id": log.incident_id,
-        "timestamp": (
-            log.timestamp.isoformat()
-            if log.timestamp
-            else None
-        ),
         "service_name": log.service_name,
         "severity": log.severity,
         "status_code": log.status_code,
         "latency_ms": log.latency_ms,
         "cpu_usage": log.cpu_usage,
         "memory_usage": log.memory_usage,
-        "message": log.message
+        "message": log.message,
+        "timestamp": (
+            log.timestamp.isoformat()
+            if log.timestamp
+            else None
+        )
     }
 
 
 def get_logs():
-
     db = SessionLocal()
 
     try:
-
         logs = db.scalars(
-            select(Log)
-        ).all()
-
-        return [
-            serialize_log(log)
-            for log in logs
-        ]
-
-    finally:
-        db.close()
-
-def get_logs_by_incident(
-    incident_id: int
-):
-
-    db = SessionLocal()
-
-    try:
-
-        logs = db.scalars(
-            select(Log).where(
-                Log.incident_id == incident_id
+            select(Log).order_by(
+                Log.timestamp.desc()
             )
         ).all()
 
@@ -63,28 +41,52 @@ def get_logs_by_incident(
     finally:
         db.close()
 
-def create_new_log(data):
 
+def get_logs_by_incident(
+    incident_id: int
+):
     db = SessionLocal()
 
     try:
+        logs = db.scalars(
+            select(Log)
+            .where(
+                Log.incident_id == incident_id
+            )
+            .order_by(Log.timestamp.asc())
+        ).all()
 
-        log = Log(
-            incident_id=data.incident_id,
-            service_name=data.service_name,
-            severity=data.severity,
-            status_code=data.status_code,
-            latency_ms=data.latency_ms,
-            cpu_usage=data.cpu_usage,
-            memory_usage=data.memory_usage,
-            message=data.message
-        )
+        return [
+            serialize_log(log)
+            for log in logs
+        ]
 
-        db.add(log)
+    finally:
+        db.close()
+
+
+def create_new_log(log_data):
+    db = SessionLocal()
+
+    try:
+        # Accept either a Pydantic model or a dictionary.
+        if hasattr(log_data, "model_dump"):
+            data = log_data.model_dump()
+        else:
+            data = dict(log_data)
+
+        if data.get("severity"):
+            data["severity"] = (
+                data["severity"].upper()
+            )
+
+        new_log = Log(**data)
+
+        db.add(new_log)
         db.commit()
-        db.refresh(log)
+        db.refresh(new_log)
 
-        return serialize_log(log)
+        return serialize_log(new_log)
 
     except Exception:
         db.rollback()

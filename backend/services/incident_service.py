@@ -41,22 +41,19 @@ def get_all_incidents():
         db.close()
 
 
-def create_new_incident(data):
+def create_new_incident(incident_data):
     db = SessionLocal()
 
     try:
-        incident = Incident(
-          service=data.service_name,
-          root_cause=data.root_cause,
-          severity=data.severity,
-          status=data.status
-        )
+        data = dict(incident_data)
+
+        incident = Incident(**data)
 
         db.add(incident)
         db.commit()
         db.refresh(incident)
 
-        return [serialize_incident(incident)]
+        return serialize_incident(incident)
 
     except Exception:
         db.rollback()
