@@ -129,15 +129,6 @@ def create_incident(incident: IncidentCreate):
         "data": create_new_incident(incident)
     }
 
-
-@app.get("/create-incident")
-def create_incident():
-
-    return success_response(
-        create_new_incident()
-    )
-
-
 @app.get("/incidents/history")
 def incident_history():
 
