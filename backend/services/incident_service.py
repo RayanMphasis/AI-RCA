@@ -20,6 +20,15 @@ def serialize_incident(incident):
     }
 
 
+def normalize_service_name(service):
+    return (
+        str(service)
+        .strip()
+        .lower()
+        .replace(" ", "-")
+    )
+
+
 def get_all_incidents():
     db = SessionLocal()
 
@@ -28,7 +37,6 @@ def get_all_incidents():
             select(Incident)
             .order_by(Incident.created_at.desc())
         )
-        statement = select(Incident)
 
         incidents = db.scalars(statement).all()
 
@@ -45,7 +53,26 @@ def create_new_incident(incident_data):
     db = SessionLocal()
 
     try:
-        data = dict(incident_data)
+        if hasattr(incident_data, "model_dump"):
+            data = incident_data.model_dump()
+        else:
+            data = dict(incident_data)
+
+        data["service"] = normalize_service_name(
+            data["service"]
+        )
+
+        data["severity"] = (
+            str(data["severity"])
+            .strip()
+            .capitalize()
+        )
+
+        data["status"] = (
+            str(data.get("status", "OPEN"))
+            .strip()
+            .upper()
+        )
 
         incident = Incident(**data)
 

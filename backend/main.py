@@ -1,6 +1,6 @@
 import logging
-
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from services.rca_service import analyze_incident
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -36,6 +36,11 @@ from services.report_service import (
     get_reports
 )
 from services.summary_service import get_summary
+from fastapi import HTTPException
+
+from services.rca_service import (
+    analyze_incident
+)
 
 
 # -------------------------------------------------------------------
@@ -229,6 +234,25 @@ def get_incident_logs(
         }
     )
 
+@app.post(
+    "/incidents/{incident_id}/analyze",
+    tags=["RCA"]
+)
+def analyze_incident_endpoint(
+    incident_id: int
+):
+    try:
+        result = analyze_incident(
+            incident_id
+        )
+
+        return success_response(result)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=str(error)
+        ) from error
 
 # -------------------------------------------------------------------
 # Incident summary endpoints
@@ -415,6 +439,7 @@ def run_anomaly_detection():
     result = detect_anomalies()
 
     return success_response(result)
+
 
 
 @app.get("/dashboard", tags=["Dashboard"])
