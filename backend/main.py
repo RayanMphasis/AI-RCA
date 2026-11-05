@@ -5,8 +5,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from database import Base, engine
-import db_models
-
+from db_models import Incident, Log, Report, Recommendation
+from services.report_service import (
+    create_new_report,
+    get_reports,
+    get_report_by_incident
+)
 from models.request_model import (
     IncidentCreate,
     RecommendationCreate,
@@ -408,6 +412,32 @@ def reports():
     return success_response(
         {
             "reports": get_reports()
+        }
+    )
+
+@app.get(
+    "/incidents/{incident_id}/report",
+    tags=["RCA"]
+)
+def get_incident_report(
+    incident_id: int
+):
+    report = get_report_by_incident(
+        incident_id
+    )
+
+    if report is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "No RCA report exists "
+                "for this incident"
+            )
+        )
+
+    return success_response(
+        {
+            "report": report
         }
     )
 

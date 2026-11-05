@@ -220,7 +220,7 @@ def baseline_rca(
 
     alert = (
         f"{incident.severity} incident affecting "
-        f"{incident.service}. Maximum observed latency: "
+        f"{incident.service_name}. Maximum observed latency: "
         f"{maximum_latency:.2f} ms."
     )
 

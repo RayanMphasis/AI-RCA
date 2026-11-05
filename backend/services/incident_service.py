@@ -7,7 +7,7 @@ from db_models import Incident
 def serialize_incident(incident):
     return {
         "id": incident.id,
-        "service": incident.service,
+        "service": incident.service_name,
         "root_cause": incident.root_cause,
         "severity": incident.severity,
         "status": incident.status,
@@ -58,8 +58,8 @@ def create_new_incident(incident_data):
         else:
             data = dict(incident_data)
 
-        data["service"] = normalize_service_name(
-            data["service"]
+        data["service_name"] = normalize_service_name(
+            data["service_name"]
         )
 
         data["severity"] = (

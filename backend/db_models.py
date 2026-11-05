@@ -90,7 +90,7 @@ class Incident(Base):
         index=True
     )
 
-    service = Column(
+    service_name = Column(
         String(100),
         nullable=False,
         index=True
