@@ -200,6 +200,10 @@ class Report(Base):
         Float,
         nullable=True
     )
+    model_name = Column(
+    String(150),
+    nullable=True
+    )
 
     generated_at = Column(
         DateTime(timezone=True),

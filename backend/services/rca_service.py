@@ -1,8 +1,15 @@
+import logging
+
 from sqlalchemy import select
 
 from database import SessionLocal
 from db_models import Incident, Log, Report
+from services.huggingface_service import (
+    generate_huggingface_rca
+)
 
+
+logger = logging.getLogger(__name__)
 
 MAX_LOGS_PER_INCIDENT = 30
 
@@ -16,6 +23,10 @@ def serialize_report(report):
         "root_cause": report.root_cause,
         "recommendation": report.recommendation,
         "confidence_score": report.confidence_score,
+
+        # Use underscore, not model.name
+        "model_name": report.model_name,
+
         "generated_at": (
             report.generated_at.isoformat()
             if report.generated_at
@@ -60,21 +71,23 @@ def get_related_logs(
 def build_log_context(logs):
     lines = []
 
-    for log in logs:
-        timestamp = (
-            log.timestamp.isoformat()
-            if log.timestamp
-            else "unknown-time"
+    important_logs = sorted(
+        logs,
+        key=lambda log: (
+            str(log.severity).upper()
+            not in {"ERROR", "CRITICAL"},
+            -(float(log.latency_ms or 0))
         )
+    )[:10]
 
+    for log in important_logs:
         line = (
-            f"{timestamp} | "
-            f"service={log.service_name} | "
-            f"severity={log.severity} | "
-            f"status={log.status_code} | "
-            f"latency_ms={log.latency_ms} | "
-            f"cpu={log.cpu_usage} | "
-            f"memory={log.memory_usage} | "
+            f"service={log.service_name}; "
+            f"severity={log.severity}; "
+            f"status={log.status_code}; "
+            f"latency={log.latency_ms}ms; "
+            f"cpu={log.cpu_usage}%; "
+            f"memory={log.memory_usage}%; "
             f"message={log.message}"
         )
 
@@ -125,16 +138,18 @@ def baseline_rca(
         "database" in messages
         or "database" in services
         or "query timed out" in messages
+        or "connection pool" in messages
     ):
         root_cause = (
-            "Probable database query timeout or "
-            "database resource bottleneck."
+            "Probable database query timeout, connection-pool "
+            "exhaustion, or database resource bottleneck."
         )
 
         recommendation = (
             "Inspect slow queries, verify database indexes, "
-            "review connection-pool usage, and confirm that "
-            "database CPU and memory capacity are sufficient."
+            "review connection-pool usage, check for leaked "
+            "connections, and confirm that database CPU and "
+            "memory capacity are sufficient."
         )
 
         confidence = 0.90
@@ -149,8 +164,8 @@ def baseline_rca(
         )
 
         recommendation = (
-            "Check downstream payment dependencies, "
-            "review timeout and retry settings, and inspect "
+            "Check downstream payment dependencies, review "
+            "timeout and retry settings, and inspect "
             "payment-service connection pools."
         )
 
@@ -171,8 +186,8 @@ def baseline_rca(
 
         recommendation = (
             "Check upstream service health, gateway timeout "
-            "settings, retry policies, and circuit-breaker "
-            "events."
+            "settings, retry policies, load-balancer health "
+            "checks, and circuit-breaker events."
         )
 
         confidence = 0.84
@@ -198,16 +213,15 @@ def baseline_rca(
 
         recommendation = (
             "Inspect heap usage, memory leaks, cache growth, "
-            "and container memory limits."
+            "garbage collection, and container memory limits."
         )
 
         confidence = 0.80
 
     else:
         root_cause = (
-            "Abnormal latency and resource utilization "
-            "were detected, but no single dependency was "
-            "conclusive."
+            "Abnormal latency and resource utilization were "
+            "detected, but no single dependency was conclusive."
         )
 
         recommendation = (
@@ -260,6 +274,13 @@ def analyze_incident(
                     "An RCA report already exists "
                     "for this incident"
                 ),
+                "analysis_source": (
+                    "hugging-face"
+                    if existing_report.model_name
+                    == "google/flan-t5-small"
+                    else "rule-based"
+                ),
+                "logs_analyzed": 0,
                 "report": serialize_report(
                     existing_report
                 )
@@ -275,10 +296,61 @@ def analyze_incident(
                 "No logs are linked to this incident"
             )
 
-        analysis = baseline_rca(
+        # Always prepare a dependable fallback.
+        baseline_analysis = baseline_rca(
             incident,
             logs
         )
+
+        analysis = baseline_analysis
+        analysis_source = "rule-based"
+        model_name = "rule-based-fallback"
+
+        try:
+            log_context = build_log_context(
+                logs
+            )
+
+            model_analysis = (
+                generate_huggingface_rca(
+                    incident,
+                    log_context
+                )
+            )
+
+            analysis = {
+                "alert": baseline_analysis["alert"],
+                "severity": baseline_analysis["severity"],
+                "root_cause": (
+                    model_analysis["root_cause"]
+                ),
+                "recommendation": (
+                    model_analysis["recommendation"]
+                ),
+                "confidence_score": (
+                    model_analysis[
+                        "confidence_score"
+                    ]
+                )
+            }
+
+            analysis_source = "hugging-face"
+
+            model_name = model_analysis.get(
+                "model_name",
+                "google/flan-t5-small"
+            )
+
+        except Exception as error:
+            logger.warning(
+                "Hugging Face RCA failed. "
+                "Using rule-based fallback: %s",
+                error
+            )
+
+            analysis = baseline_analysis
+            analysis_source = "rule-based"
+            model_name = "rule-based-fallback"
 
         report = Report(
             incident_id=incident.id,
@@ -290,7 +362,10 @@ def analyze_incident(
             ),
             confidence_score=(
                 analysis["confidence_score"]
-            )
+            ),
+
+            # This was previously undefined.
+            model_name=model_name
         )
 
         db.add(report)
@@ -299,6 +374,7 @@ def analyze_incident(
 
         return {
             "message": "RCA report generated",
+            "analysis_source": analysis_source,
             "logs_analyzed": len(logs),
             "report": serialize_report(report)
         }

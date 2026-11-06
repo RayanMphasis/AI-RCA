@@ -114,7 +114,7 @@ def find_open_incident(db, service_name):
     return db.scalar(
         select(Incident)
         .where(
-            Incident.service == service_name,
+            Incident.service_name == service_name,
             Incident.status == "OPEN"
         )
         .order_by(

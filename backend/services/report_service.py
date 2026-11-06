@@ -13,6 +13,7 @@ def serialize_report(report):
         "root_cause": report.root_cause,
         "recommendation": report.recommendation,
         "confidence_score": report.confidence_score,
+        "model_name": report.model_name,
         "generated_at": (
             report.generated_at.isoformat()
             if report.generated_at
