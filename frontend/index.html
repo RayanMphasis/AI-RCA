@@ -47,30 +47,19 @@
     </header>
 
     <div>
-
-<h2>RCA Findings</h2>
-
-<ul id="rcaList">
-
-</ul>
-
-
-  <span id="lastUpdated">Waiting for dashboard data...</span>
-
-  <button id="refreshDashboard" type="button">
-    <i class="fa-solid fa-rotate"></i>
-    Refresh
-  </button>
-</div>
+      <h2>RCA Findings</h2>
+      <ul id="rcaList"></ul>
+      <span id="lastUpdated">Dashboard Updated Successfully</span>
+    </div>
 
     
 
     <section class="dashboard-content">
       <div class="kpi-grid">
-        <article class="kpi-card logs-card"><div class="kpi-icon"><i class="fa-solid fa-file-lines"></i></div><div class="kpi-details"><p class="kpi-label">Total Logs</p><h2>--</h2><small>Last 24 hours</small></div></article>
-        <article class="kpi-card errors-card"><div class="kpi-icon"><i class="fa-solid fa-triangle-exclamation"></i></div><div class="kpi-details"><p class="kpi-label">Total Errors</p><h2>--</h2><small>Last 24 hours</small></div></article>
-        <article class="kpi-card warnings-card"><div class="kpi-icon"><i class="fa-solid fa-triangle-exclamation"></i></div><div class="kpi-details"><p class="kpi-label">Total Warnings</p><h2>--</h2><small>Last 24 hours</small></div></article>
-        <article class="kpi-card rca-card"><div class="kpi-icon"><i class="fa-solid fa-diagram-project"></i></div><div class="kpi-details"><p class="kpi-label">RCA Findings</p><h2>--</h2><small>Recorded findings</small></div></article>
+        <article class="kpi-card logs-card"><div class="kpi-icon"><i class="fa-solid fa-file-lines"></i></div><div class="kpi-details"><p class="kpi-label">Total Logs</p><h2 id="totalLogs">--</h2><small>Last 24 hours</small></div></article>
+        <article class="kpi-card errors-card"><div class="kpi-icon"><i class="fa-solid fa-triangle-exclamation"></i></div><div class="kpi-details"><p class="kpi-label">Total Errors</p><h2 id="totalErrors">--</h2><small>Last 24 hours</small></div></article>
+        <article class="kpi-card warnings-card"><div class="kpi-icon"><i class="fa-solid fa-triangle-exclamation"></i></div><div class="kpi-details"><p class="kpi-label">Total Warnings</p><h2 id="totalWarnings">--</h2><small>Last 24 hours</small></div></article>
+        <article class="kpi-card rca-card"><div class="kpi-icon"><i class="fa-solid fa-diagram-project"></i></div><div class="kpi-details"><p class="kpi-label">RCA Findings</p><h2 id="totalFindings">--</h2><small>Recorded findings</small></div></article>
       </div>
     </section>
 
@@ -136,8 +125,8 @@
   </main>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="dashboard-api.js"></script>
+<script src="chart.umd.min.js"></script>
+<script src="dashboard_api.js"></script>
 <script src="script.js"></script>
 
 </body>

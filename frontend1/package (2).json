@@ -1,0 +1,61 @@
+console.log("logs.js loaded");
+
+const API_URL = "http://127.0.0.1:8000";
+
+async function loadLogs() {
+
+    try {
+
+        const response =
+            await fetch(`${API_URL}/logs`);
+
+        const result =
+            await response.json();
+
+        console.log("Logs Result:", result);
+
+        const logs =
+            result.data.logs || [];
+
+        const table =
+            document.getElementById(
+                "allLogsBody"
+            );
+
+        const count =
+            document.getElementById(
+                "logsCount"
+            );
+
+        if (!table) return;
+
+        table.innerHTML = "";
+
+        logs.forEach(log => {
+
+            table.innerHTML += `
+                <tr>
+                    <td>${log.timestamp}</td>
+                    <td>${log.log_level}</td>
+                    <td>${log.log_source}</td>
+                    <td>${log.log_message}</td>
+                </tr>
+            `;
+        });
+
+        if (count) {
+
+            count.innerText =
+                `${logs.length} logs loaded`;
+        }
+
+    } catch(error) {
+
+        console.error(
+            "Logs Error:",
+            error
+        );
+    }
+}
+
+window.onload = loadLogs;

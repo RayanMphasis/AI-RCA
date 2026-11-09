@@ -1,0 +1,244 @@
+console.log("dashboard-api loaded");
+
+const API_BASE_URL = "http://127.0.0.1:8000";
+
+async function apiGet(endpoint) {
+
+    const response =
+        await fetch(
+            `${API_BASE_URL}${endpoint}`
+        );
+
+    if (!response.ok) {
+
+        throw new Error(
+            `HTTP error! Status: ${response.status}`
+        );
+    }
+
+    return await response.json();
+}
+
+async function loadDashboard() {
+
+    try {
+
+        const response =
+            await fetch(
+                `${API_BASE_URL}/summary`
+            );
+
+        const data =
+            await response.json();
+
+        console.log(
+            "Summary:",
+            data
+        );
+
+        const totalLogs =
+            document.getElementById(
+                "totalLogs"
+            );
+
+        const totalErrors =
+            document.getElementById(
+                "totalErrors"
+            );
+
+        const totalWarnings =
+            document.getElementById(
+                "totalWarnings"
+            );
+
+        const totalFindings =
+            document.getElementById(
+                "totalFindings"
+            );
+
+        if (totalLogs) {
+
+            totalLogs.innerText =
+                data.total_incidents || 0;
+        }
+
+        if (totalErrors) {
+
+            totalErrors.innerText =
+                data.high_severity || 0;
+        }
+
+        if (totalWarnings) {
+
+            totalWarnings.innerText =
+                data.medium_severity || 0;
+        }
+
+        if (totalFindings) {
+
+            totalFindings.innerText =
+                data.critical_severity || 0;
+        }
+
+        const status =
+            document.getElementById(
+                "lastUpdated"
+            );
+
+        if (status) {
+
+            status.innerText =
+                "Dashboard Updated Successfully";
+        }
+
+    } catch (error) {
+
+        console.error(
+            "Dashboard Error:",
+            error
+        );
+
+        const status =
+            document.getElementById(
+                "lastUpdated"
+            );
+
+        if (status) {
+
+            status.innerText =
+                "Failed to load dashboard data";
+        }
+    }
+}
+
+async function loadLogs() {
+
+    try {
+
+        const response =
+            await fetch(
+                `${API_BASE_URL}/logs`
+            );
+
+        const result =
+            await response.json();
+
+        console.log(
+            "Logs:",
+            result
+        );
+
+        const logs =
+            result.data?.logs || [];
+
+        const table =
+            document.getElementById(
+                "logsTableBody"
+            );
+
+        if (!table) {
+
+            console.log(
+                "logsTableBody not found"
+            );
+
+            return;
+        }
+
+        table.innerHTML = "";
+
+        logs.forEach(log => {
+
+            table.innerHTML += `
+                <tr>
+                    <td>${log.id || ""}</td>
+                    <td>${log.log_source || ""}</td>
+                    <td>${log.log_level || ""}</td>
+                    <td>${log.log_message || ""}</td>
+                </tr>
+            `;
+        });
+
+    } catch (error) {
+
+        console.error(
+            "Logs Error:",
+            error
+        );
+    }
+}
+
+async function loadRCA() {
+
+    try {
+
+        const response =
+            await fetch(
+                `${API_BASE_URL}/analyze`
+            );
+
+        const result =
+            await response.json();
+
+        console.log(
+            "RCA:",
+            result
+        );
+
+        const list =
+            document.getElementById(
+                "rcaList"
+            );
+
+        if (!list) {
+
+            return;
+        }
+
+        list.innerHTML = `
+            <li>
+                Root Cause:
+                ${result.data.root_cause}
+                <br>
+                Anomaly Detected:
+                ${result.data.anomaly_detected}
+            </li>
+        `;
+
+    } catch (error) {
+
+        console.error(
+            "RCA Error:",
+            error
+        );
+    }
+}
+
+window.onload = () => {
+
+    loadDashboard();
+
+    loadLogs();
+
+    loadRCA();
+};
+
+const refreshBtn =
+    document.getElementById(
+        "refreshDashboard"
+    );
+
+if (refreshBtn) {
+
+    refreshBtn.addEventListener(
+        "click",
+        () => {
+
+            loadDashboard();
+
+            loadLogs();
+
+            loadRCA();
+        }
+    );
+}

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI-RCA | Logs</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+</head>
+<body>
+<div class="dashboard">
+  <aside class="sidebar">
+    <a class="brand" href="index.html"><div class="brand-icon"><i class="fa-solid fa-layer-group"></i></div><div><h2>AI-RCA</h2><p>Smarter Logs<br>Healthier Systems</p></div></a>
+    <nav class="navigation">
+      <a href="index.html" class="nav-link"><i class="fa-solid fa-house"></i><span>Dashboard</span></a>
+      <a href="logs.html" class="nav-link active"><i class="fa-solid fa-list"></i><span>Logs</span></a>
+      <a href="rca.html" class="nav-link"><i class="fa-solid fa-diagram-project"></i><span>RCA Analysis</span></a>
+      <a href="service.html" class="nav-link"><i class="fa-solid fa-server"></i><span>Services</span></a>
+      <a href="alerts.html" class="nav-link"><i class="fa-regular fa-bell"></i><span>Alerts</span></a>
+      <a href="reports.html" class="nav-link"><i class="fa-regular fa-file-lines"></i><span>Reports</span></a>
+      <a href="settings.html" class="nav-link"><i class="fa-solid fa-gear"></i><span>Settings</span></a>
+    </nav>
+    <div class="sidebar-footer"><p class="tagline">“Turn logs<br>into solutions”</p><i class="fa-solid fa-brain footer-icon"></i><small>AI-RCA v1.0</small></div>
+  </aside>
+  <main class="main-content">
+    <header class="topbar">
+      <div class="page-heading"><h1><span>System</span> Logs</h1><p>Search, filter, and investigate application activity.</p></div>
+      <div class="header-actions"><a class="health-badge" href="service.html"><span class="health-dot"></span>System Health</a><a class="icon-button" href="alerts.html" aria-label="Notifications"><i class="fa-regular fa-bell"></i></a><div class="profile"><div class="avatar"><i class="fa-solid fa-user"></i></div><span>Admin</span><i class="fa-solid fa-chevron-down"></i></div></div>
+    </header>
+    <section class="panel">
+      <div class="panel-header"><div class="panel-title"><span class="panel-icon logs-icon"><i class="fa-solid fa-list"></i></span><div><h3>Log Explorer</h3><p>Filter and inspect recent application logs</p></div></div><button id="refreshLogs" type="button" class="view-all-btn"><i class="fa-solid fa-rotate"></i> Refresh</button></div>
+      <div class="logs-filters">
+        <input id="logSearch" type="search" placeholder="Search messages or services..." aria-label="Search logs">
+        <select id="levelFilter" aria-label="Filter by level"><option value="">All levels</option><option value="ERROR">Error</option><option value="WARNING">Warning</option><option value="INFO">Info</option><option value="DEBUG">Debug</option></select>
+        <select id="serviceFilter" aria-label="Filter by service"><option value="">All services</option><option>Payment Service</option><option>User Service</option><option>Order Service</option><option>Notification Service</option><option>Inventory Service</option><option>API Gateway</option></select>
+      </div>
+      <p id="logsCount" aria-live="polite">Loading logs...</p>
+      <div class="table-wrapper"><table class="logs-table"><thead><tr><th>Time</th><th>Level</th><th>Service</th><th>Message</th></tr></thead><tbody id="allLogsBody"><tr><td colspan="4">Loading logs...</td></tr></tbody></table></div>
+    </section>
+  </main>
+</div>
+
+<script src="logs.js"></script>
+
+
+<tbody id="logsBody">
+</tbody>
+</body>
+</html>
