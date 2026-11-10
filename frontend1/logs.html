@@ -33,13 +33,22 @@
         <input id="logSearch" type="search" placeholder="Search messages or services..." aria-label="Search logs">
         <select id="levelFilter" aria-label="Filter by level"><option value="">All levels</option><option value="ERROR">Error</option><option value="WARNING">Warning</option><option value="INFO">Info</option><option value="DEBUG">Debug</option></select>
         <select id="serviceFilter" aria-label="Filter by service"><option value="">All services</option><option>Payment Service</option><option>User Service</option><option>Order Service</option><option>Notification Service</option><option>Inventory Service</option><option>API Gateway</option></select>
+        <select id="timeFilter" aria-label="Filter by time">
+          <option value="all">All Time</option>
+          <option value="recent">Last 1 Hour</option>
+          <option value="today">Today</option>
+          <option value="7days">Last 7 Days</option>
+          <option value="30days">Last 30 Days</option>
+          <option value="3months">Last 3 Months</option>
+          <option value="6months">Last 6 Months</option>
+          <option value="1year">Last 1 Year</option>
+        </select>
       </div>
       <p id="logsCount" aria-live="polite">Loading logs...</p>
       <div class="table-wrapper"><table class="logs-table"><thead><tr><th>Time</th><th>Level</th><th>Service</th><th>Message</th></tr></thead><tbody id="allLogsBody"><tr><td colspan="4">Loading logs...</td></tr></tbody></table></div>
     </section>
   </main>
 </div>
-<script src="script.js"></script>
 <script src="logs.js"></script>
 </body>
 </html>

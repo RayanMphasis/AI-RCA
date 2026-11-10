@@ -1,4 +1,7 @@
+globalThis.window = globalThis.window || {};
 window.API_URL = window.API_URL || "http://127.0.0.1:8000";
+
+let allLogs = [];
 
 function unwrapLogs(payload) {
   if (Array.isArray(payload)) return payload;
@@ -6,6 +9,140 @@ function unwrapLogs(payload) {
   if (payload && payload.data && Array.isArray(payload.data.logs)) return payload.data.logs;
   if (payload && Array.isArray(payload.logs)) return payload.logs;
   return [];
+}
+
+function parseLogDate(rawValue) {
+  if (!rawValue && rawValue !== 0) return null;
+
+  const value = rawValue instanceof Date ? rawValue : new Date(rawValue);
+  if (!Number.isNaN(value.getTime())) {
+    return value;
+  }
+
+  return null;
+}
+
+function getTimeRangeStart(selectedRange, now = new Date()) {
+  const baseDate = new Date(now);
+
+  switch (selectedRange) {
+    case "recent":
+      baseDate.setHours(now.getHours() - 1);
+      return baseDate;
+    case "today":
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    case "7days":
+      baseDate.setDate(now.getDate() - 7);
+      return baseDate;
+    case "30days":
+      baseDate.setDate(now.getDate() - 30);
+      return baseDate;
+    case "3months":
+      baseDate.setMonth(now.getMonth() - 3);
+      return baseDate;
+    case "6months":
+      baseDate.setMonth(now.getMonth() - 6);
+      return baseDate;
+    case "1year":
+      baseDate.setFullYear(now.getFullYear() - 1);
+      return baseDate;
+    case "all":
+    default:
+      return null;
+  }
+}
+
+function matchesTimeRange(log, selectedRange, now = new Date()) {
+  if (!selectedRange || selectedRange === "all") return true;
+
+  const startDate = getTimeRangeStart(selectedRange, now);
+  if (!startDate) return true;
+
+  const logDate = parseLogDate(
+    log.timestamp ?? log.time ?? log.created_at ?? log.date ?? log.ts ?? log["@timestamp"]
+  );
+
+  if (!logDate) return true;
+
+  return logDate >= startDate && logDate <= now;
+}
+
+function renderLogs(logs) {
+  const table = document.getElementById("allLogsBody");
+  const countNode = document.getElementById("logsCount");
+
+  if (!table) return;
+
+  table.innerHTML = "";
+
+  if (!logs.length) {
+    table.innerHTML = '<tr><td colspan="4">No logs found</td></tr>';
+    if (countNode) countNode.innerText = "0 logs found";
+    return;
+  }
+
+  logs.forEach((log) => {
+    const timestamp = log.timestamp ?? log.time ?? log.created_at ?? log.date ?? "-";
+    const level = log.level ?? log.severity ?? log.log_level ?? "-";
+    const service = log.service ?? log.service_name ?? log.log_source ?? "-";
+    const message = log.message ?? log.log_message ?? "-";
+
+    table.innerHTML += `
+      <tr>
+        <td>${timestamp}</td>
+        <td>${level}</td>
+        <td>${service}</td>
+        <td>${message}</td>
+      </tr>
+    `;
+  });
+
+  if (countNode) {
+    countNode.innerText = `${logs.length} logs loaded`;
+  }
+}
+
+function applyFilters() {
+  const searchInput = document.getElementById("logSearch");
+  const levelInput = document.getElementById("levelFilter");
+  const serviceInput = document.getElementById("serviceFilter");
+  const timeInput = document.getElementById("timeFilter");
+
+  const searchTerm = (searchInput ? searchInput.value : "").trim().toLowerCase();
+  const levelFilter = (levelInput ? levelInput.value : "").toUpperCase();
+  const serviceFilter = (serviceInput ? serviceInput.value : "").trim().toLowerCase();
+  const selectedRange = timeInput ? timeInput.value : "all";
+
+  const filtered = allLogs.filter((log) => {
+    const logLevel = String(log.level ?? log.severity ?? log.log_level ?? "").toUpperCase();
+    const logService = String(log.service ?? log.service_name ?? log.log_source ?? "").toLowerCase();
+    const logMessage = String(log.message ?? log.log_message ?? "").toLowerCase();
+    const searchableText = `${logLevel} ${logService} ${logMessage} ${log.timestamp ?? log.time ?? ""}`.toLowerCase();
+
+    const matchesSearch = !searchTerm || searchableText.includes(searchTerm);
+    const matchesLevel = !levelFilter || logLevel === levelFilter;
+    const matchesService = !serviceFilter || logService === serviceFilter;
+    const matchesTime = matchesTimeRange(log, selectedRange);
+
+    return matchesSearch && matchesLevel && matchesService && matchesTime;
+  });
+
+  renderLogs(filtered);
+}
+
+function attachFilterHandlers() {
+  const controls = [
+    { id: "logSearch", event: "input" },
+    { id: "levelFilter", event: "change" },
+    { id: "serviceFilter", event: "change" },
+    { id: "timeFilter", event: "change" }
+  ];
+
+  controls.forEach(({ id, event }) => {
+    const element = document.getElementById(id);
+    if (!element) return;
+    element.addEventListener(event, applyFilters);
+  });
 }
 
 async function loadLogs() {
@@ -22,28 +159,12 @@ async function loadLogs() {
 
     const payload = await response.json();
     const logs = unwrapLogs(payload);
+    allLogs = logs;
 
-    table.innerHTML = "";
+    applyFilters();
 
     if (!logs.length) {
-      table.innerHTML = '<tr><td colspan="4">No logs found</td></tr>';
       if (countNode) countNode.innerText = "0 logs found";
-      return;
-    }
-
-    logs.forEach((log) => {
-      table.innerHTML += `
-        <tr>
-          <td>${log.time ?? log.created_at ?? "-"}</td>
-          <td>${log.level ?? log.severity ?? log.log_level ?? "-"}</td>
-          <td>${log.service ?? log.service_name ?? log.log_source ?? "-"}</td>
-          <td>${log.message ?? log.log_message ?? "-"}</td>
-        </tr>
-      `;
-    });
-
-    if (countNode) {
-      countNode.innerText = `${logs.length} logs loaded`;
     }
   } catch (error) {
     console.error("Logs failed to load", error);
@@ -52,4 +173,26 @@ async function loadLogs() {
   }
 }
 
-window.addEventListener("load", loadLogs);
+function initializeLogsPage() {
+  attachFilterHandlers();
+  loadLogs();
+}
+
+if (typeof window !== "undefined") {
+  window.getTimeRangeStart = getTimeRangeStart;
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("load", initializeLogsPage);
+  } else {
+    window.onload = initializeLogsPage;
+  }
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    unwrapLogs,
+    parseLogDate,
+    getTimeRangeStart,
+    matchesTimeRange,
+    applyFilters
+  };
+}
