@@ -1,12 +1,23 @@
 window.API_URL = window.API_URL || "http://127.0.0.1:8000";
 
-
-function unwrapFindings(payload) {
+function normalizeArrayResponse(payload) {
   if (Array.isArray(payload)) return payload;
   if (payload && Array.isArray(payload.data)) return payload.data;
-  if (payload && payload.data && Array.isArray(payload.data.findings)) return payload.data.findings;
+  if (payload && payload.data && Array.isArray(payload.data.incidents)) return payload.data.incidents;
+  if (payload && Array.isArray(payload.incidents)) return payload.incidents;
   if (payload && Array.isArray(payload.findings)) return payload.findings;
+  if (payload && payload.data && Array.isArray(payload.data.findings)) return payload.data.findings;
   return [];
+}
+
+function formatAnomalyValue(value) {
+  if (typeof value === "boolean") {
+    return value ? "Yes" : "No";
+  }
+  if (value === undefined || value === null || value === "") {
+    return "-";
+  }
+  return String(value);
 }
 
 async function loadRCA() {
@@ -14,40 +25,46 @@ async function loadRCA() {
   const table = document.getElementById("incidentsBody");
 
   try {
-    const response = await fetch(`${window.API_URL}/analyze`);
-    if (!response.ok) {
-      throw new Error(`RCA request failed: ${response.status}`);
+    const analyzeResponse = await fetch(`${window.API_URL}/analyze`);
+    if (!analyzeResponse.ok) {
+      throw new Error(`RCA request failed: ${analyzeResponse.status}`);
     }
 
-    const payload = await response.json();
-    const result = payload?.data || payload || {};
+    const analyzePayload = await analyzeResponse.json();
+    const analysis = analyzePayload?.data || analyzePayload || {};
 
     if (output) {
       output.hidden = false;
       output.innerHTML = `
         <h4>Latest diagnosis</h4>
-        <p><strong>Root cause:</strong> ${result.root_cause || "Not available"}</p>
-        <p><strong>Confidence:</strong> ${result.confidence ?? result.anomaly_detected ?? "-"}</p>
+        <p><strong>Root cause:</strong> ${analysis.root_cause || "Not available"}</p>
+        <p><strong>Anomaly detected:</strong> ${formatAnomalyValue(analysis.anomaly_detected ?? analysis.confidence ?? "-")}</p>
       `;
     }
 
     if (table) {
       table.innerHTML = "";
-      const findings = unwrapFindings(payload);
+      const incidentsResponse = await fetch(`${window.API_URL}/incidents`);
+      if (!incidentsResponse.ok) {
+        throw new Error(`Incidents request failed: ${incidentsResponse.status}`);
+      }
 
-      if (!findings.length) {
+      const incidentsPayload = await incidentsResponse.json();
+      const incidents = normalizeArrayResponse(incidentsPayload);
+
+      if (!incidents.length) {
         table.innerHTML = '<tr><td colspan="5">No findings available</td></tr>';
         return;
       }
 
-      findings.forEach((item) => {
+      incidents.slice(0, 25).forEach((item) => {
         table.innerHTML += `
           <tr>
-            <td>${item.incident ?? "Incident"}</td>
+            <td>${item.id ?? item.incident ?? "Incident"}</td>
             <td>${item.service ?? item.service_name ?? "-"}</td>
             <td>${item.root_cause ?? "Not available"}</td>
-            <td>${item.confidence ?? item.score ?? "-"}</td>
-            <td>${item.created_at ?? item.time ?? "-"}</td>
+            <td>${item.severity ?? item.confidence ?? item.score ?? "-"}</td>
+            <td>${item.created_at ?? item.created ?? item.time ?? "-"}</td>
           </tr>
         `;
       });
@@ -65,3 +82,85 @@ async function loadRCA() {
 }
 
 window.addEventListener("load", loadRCA);
+
+const analyzeButton = document.getElementById("analyzeIncident");
+if (analyzeButton) {
+  analyzeButton.addEventListener("click", async () => {
+    const service = document.getElementById("incidentService")?.value || "Payment Service";
+    const message = document.getElementById("incidentMessage")?.value?.trim() || "Database connection timeout";
+
+    try {
+      const incidentPayload = {
+        service_name: service.toLowerCase().replace(/\s+/g, "-"),
+        severity: "High",
+        root_cause: message,
+        status: "OPEN"
+      };
+
+      const createResponse = await fetch(`${window.API_URL}/incidents`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        },
+        body: JSON.stringify(incidentPayload)
+      });
+
+      if (!createResponse.ok) {
+        const errorText = await createResponse.text();
+        throw new Error(`Incident creation failed (${createResponse.status}): ${errorText}`);
+      }
+
+      const createResult = await createResponse.json();
+      const incident = createResult?.data?.incident || createResult?.incident || null;
+
+      if (!incident || !incident.id) {
+        throw new Error("No incident was returned from the backend.");
+      }
+
+      const analysisResponse = await fetch(`${window.API_URL}/incidents/${incident.id}/analyze`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json"
+        }
+      });
+
+      if (!analysisResponse.ok) {
+        const errorText = await analysisResponse.text();
+        throw new Error(`Analysis failed (${analysisResponse.status}): ${errorText}`);
+      }
+
+      const analysisResult = await analysisResponse.json();
+      const report = analysisResult?.data?.report || analysisResult?.report || analysisResult?.data || {};
+      const output = document.getElementById("analysisResult");
+
+      if (output) {
+        output.hidden = false;
+        output.innerHTML = `
+          <h4>Latest diagnosis</h4>
+          <p><strong>Root cause:</strong> ${report.root_cause || "Not available"}</p>
+          <p><strong>Confidence:</strong> ${report.confidence_score ?? "-"}</p>
+          <p><strong>Recommendation:</strong> ${report.recommendation || "No recommendation provided."}</p>
+        `;
+      }
+
+      await loadRCA();
+    } catch (error) {
+      console.error("Analyze incident failed:", error);
+      const output = document.getElementById("analysisResult");
+      if (output) {
+        output.hidden = false;
+        output.innerHTML = `
+          <h4>Latest diagnosis</h4>
+          <p>Unable to analyze the selected incident.</p>
+          <p>${error.message || "Please try again."}</p>
+        `;
+      }
+    }
+  });
+}
+
+const refreshButton = document.getElementById("refreshIncidents");
+if (refreshButton) {
+  refreshButton.addEventListener("click", loadRCA);
+}
