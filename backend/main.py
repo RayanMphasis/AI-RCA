@@ -4,7 +4,7 @@ from services.rca_service import analyze_incident
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from database import Base, engine
+from database import Base, engine, init_db
 from db_models import Incident, Log, Report, Recommendation
 from services.report_service import (
     create_new_report,
@@ -61,13 +61,6 @@ logger = logging.getLogger(__name__)
 
 
 # -------------------------------------------------------------------
-# Create database tables
-# -------------------------------------------------------------------
-
-Base.metadata.create_all(bind=engine)
-
-
-# -------------------------------------------------------------------
 # FastAPI application
 # -------------------------------------------------------------------
 
@@ -79,6 +72,11 @@ app = FastAPI(
     ),
     version="1.0.0"
 )
+
+
+@app.on_event("startup")
+def startup_event():
+    init_db()
 
 
 # -------------------------------------------------------------------

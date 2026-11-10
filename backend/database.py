@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from urllib.parse import quote_plus
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
@@ -29,7 +30,7 @@ def build_database_url() -> str:
         database = mysql_database or "ai_rca"
 
         return (
-            f"mysql+mysqlconnector://{user}:{password}@{host}:{port}/{database}"
+            f"mysql+pymysql://{user}:{quote_plus(str(password))}@{host}:{port}/{database}"
             "?charset=utf8mb4"
         )
 
@@ -59,6 +60,12 @@ SessionLocal = sessionmaker(
 
 
 Base = declarative_base()
+
+
+def init_db() -> None:
+    from db_models import Incident, Log, Recommendation, Report
+
+    Base.metadata.create_all(bind=engine)
 
 
 def get_db():
