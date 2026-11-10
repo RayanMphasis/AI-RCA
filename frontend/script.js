@@ -420,7 +420,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     console.log("AI-RCA frontend loaded");
 
     try {
-        const response = await fetch("http://127.0.0.1:8001/status");
+        const response = await fetch("http://127.0.0.1:8000/status");
         if (!response.ok) {
             throw new Error(`Status check failed: ${response.status}`);
         }
