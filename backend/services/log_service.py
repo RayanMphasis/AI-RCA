@@ -1,7 +1,8 @@
 from sqlalchemy import select
 
-from database import SessionLocal
+from database import SessionLocal, init_db
 from db_models import Log
+from log_ingestion import read_sample_logs
 
 
 def serialize_log(log):
@@ -24,6 +25,7 @@ def serialize_log(log):
 
 
 def get_logs():
+    init_db()
     db = SessionLocal()
 
     try:
@@ -33,10 +35,19 @@ def get_logs():
             )
         ).all()
 
-        return [
+        serialized_logs = [
             serialize_log(log)
             for log in logs
         ]
+
+        if serialized_logs:
+            return serialized_logs
+
+        sample_logs = read_sample_logs()
+        if sample_logs:
+            return sample_logs
+
+        return []
 
     finally:
         db.close()
@@ -66,6 +77,7 @@ def get_logs_by_incident(
 
 
 def create_new_log(log_data):
+    init_db()
     db = SessionLocal()
 
     try:
