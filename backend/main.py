@@ -1,4 +1,5 @@
 import logging
+from services.app_logger import logger
 from fastapi import FastAPI, HTTPException, Query
 from services.rca_service import analyze_incident
 from fastapi.middleware.cors import CORSMiddleware
@@ -239,6 +240,9 @@ def get_incident_logs(
 def analyze_incident_endpoint(
     incident_id: int
 ):
+    logger.info(
+    f"RCA started for incident {incident_id}"
+)
     try:
         result = analyze_incident(
             incident_id
@@ -258,6 +262,11 @@ def analyze_incident_endpoint(
 
 @app.get("/summary", tags=["Dashboard"])
 def incident_summary():
+
+    logger.info(
+        "Summary API called"
+    )
+
     incidents = get_all_incidents()
 
     severity_counts = {
@@ -312,6 +321,11 @@ def severity_summary():
 
 @app.get("/logs", tags=["Logs"])
 def read_logs(limit: int | None = Query(None, ge=1, le=500)):
+
+    logger.info(
+        "Logs API called"
+    )
+
     return success_response(
         {
             "logs": get_logs(limit=limit)
@@ -460,9 +474,20 @@ def create_report(
     tags=["Anomaly Detection"]
 )
 def run_anomaly_detection():
+
+    logger.warning(
+        "Anomaly detection started"
+    )
+
     result = detect_anomalies()
 
-    return success_response(result)
+    logger.warning(
+        "Anomaly detection completed"
+    )
+
+    return success_response(
+        result
+    )
 
 
 
