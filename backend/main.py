@@ -1,11 +1,11 @@
 import logging
 from services.app_logger import logger
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from services.rca_service import analyze_incident
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from database import Base, engine
+from database import Base, engine, init_db
 from db_models import Incident, Log, Report, Recommendation
 from services.report_service import (
     create_new_report,
@@ -62,13 +62,6 @@ logger = logging.getLogger(__name__)
 
 
 # -------------------------------------------------------------------
-# Create database tables
-# -------------------------------------------------------------------
-
-Base.metadata.create_all(bind=engine)
-
-
-# -------------------------------------------------------------------
 # FastAPI application
 # -------------------------------------------------------------------
 
@@ -82,13 +75,18 @@ app = FastAPI(
 )
 
 
+@app.on_event("startup")
+def startup_event():
+    init_db()
+
+
 # -------------------------------------------------------------------
 # CORS
 # -------------------------------------------------------------------
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$",
+    allow_origin_regex=r"(https?://(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?|null)$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -322,7 +320,7 @@ def severity_summary():
 # -------------------------------------------------------------------
 
 @app.get("/logs", tags=["Logs"])
-def read_logs():
+def read_logs(limit: int | None = Query(None, ge=1, le=500)):
 
     logger.info(
         "Logs API called"
@@ -330,7 +328,7 @@ def read_logs():
 
     return success_response(
         {
-            "logs": get_logs()
+            "logs": get_logs(limit=limit)
         }
     )
 

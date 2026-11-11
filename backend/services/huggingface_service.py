@@ -1,3 +1,5 @@
+import logging
+import os
 from functools import lru_cache
 
 import torch
@@ -7,10 +9,18 @@ from transformers import (
 )
 
 
+logger = logging.getLogger(__name__)
+
 MODEL_NAME = "google/flan-t5-small"
 
 MAX_INPUT_TOKENS = 512
 MAX_OUTPUT_TOKENS = 100
+
+
+def should_use_huggingface_rca():
+    """Return True only when the optional AI model is explicitly enabled."""
+    value = os.getenv("USE_HUGGINGFACE_RCA", "").strip().lower()
+    return value in {"1", "true", "yes", "on"}
 
 
 @lru_cache(maxsize=1)
@@ -46,6 +56,11 @@ def get_generator():
     Compatibility helper used by model-readiness checks.
     """
 
+    if not should_use_huggingface_rca():
+        raise RuntimeError(
+            "Hugging Face RCA is disabled. Set USE_HUGGINGFACE_RCA=true to enable it."
+        )
+
     return get_model_components()
 
 
@@ -53,6 +68,12 @@ def generate_text(prompt):
     """
     Generate one deterministic response from FLAN-T5.
     """
+
+    if not should_use_huggingface_rca():
+        raise RuntimeError(
+            "Hugging Face RCA is disabled by configuration. "
+            "Set USE_HUGGINGFACE_RCA=true to enable it."
+        )
 
     tokenizer, model, device = (
         get_model_components()
@@ -210,6 +231,11 @@ def generate_huggingface_rca(
     The second call generates a remediation recommendation
     using the generated root cause as additional context.
     """
+
+    if not should_use_huggingface_rca():
+        raise RuntimeError(
+            "Hugging Face RCA is disabled; falling back to the rule-based analyzer."
+        )
 
     root_cause_prompt = build_root_cause_prompt(
         incident,
