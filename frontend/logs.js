@@ -1,6 +1,7 @@
 globalThis.window = globalThis.window || {};
 window.API_URL = window.API_URL || "http://127.0.0.1:8000";
 
+const MAX_LOG_ROWS = 200;
 let allLogs = [];
 
 function unwrapLogs(payload) {
@@ -73,31 +74,40 @@ function renderLogs(logs) {
 
   if (!table) return;
 
-  table.innerHTML = "";
+  const visibleLogs = logs.slice(0, MAX_LOG_ROWS);
+  const fragment = document.createDocumentFragment();
 
   if (!logs.length) {
+    table.replaceChildren();
     table.innerHTML = '<tr><td colspan="4">No logs found</td></tr>';
     if (countNode) countNode.innerText = "0 logs found";
     return;
   }
 
-  logs.forEach((log) => {
+  visibleLogs.forEach((log) => {
+    const row = document.createElement("tr");
     const timestamp = log.timestamp ?? log.time ?? log.created_at ?? log.date ?? "-";
     const level = log.level ?? log.severity ?? log.log_level ?? "-";
     const service = log.service ?? log.service_name ?? log.log_source ?? "-";
     const message = log.message ?? log.log_message ?? "-";
 
-    table.innerHTML += `
-      <tr>
-        <td>${timestamp}</td>
-        <td>${level}</td>
-        <td>${service}</td>
-        <td>${message}</td>
-      </tr>
-    `;
+    [timestamp, level, service, message].forEach((value) => {
+      const cell = document.createElement("td");
+      cell.textContent = String(value ?? "-");
+      row.appendChild(cell);
+    });
+
+    fragment.appendChild(row);
   });
 
+  table.replaceChildren(fragment);
+
   if (countNode) {
+    if (logs.length > visibleLogs.length) {
+      countNode.innerText = `Showing ${visibleLogs.length} of ${logs.length} logs`;
+      return;
+    }
+
     countNode.innerText = `${logs.length} logs loaded`;
   }
 }
@@ -152,7 +162,7 @@ async function loadLogs() {
   if (!table) return;
 
   try {
-    const response = await fetch(`${window.API_URL}/logs`);
+    const response = await fetch(`${window.API_URL}/logs?limit=${MAX_LOG_ROWS}`);
     if (!response.ok) {
       throw new Error(`Logs request failed: ${response.status}`);
     }

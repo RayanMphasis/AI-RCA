@@ -20,74 +20,79 @@ function formatAnomalyValue(value) {
   return String(value);
 }
 
-async function loadRCA() {
-  const output = document.getElementById("analysisResult");
+async function refreshIncidentTable() {
   const table = document.getElementById("incidentsBody");
 
-  try {
-    const analyzeResponse = await fetch(`${window.API_URL}/analyze`);
-    if (!analyzeResponse.ok) {
-      throw new Error(`RCA request failed: ${analyzeResponse.status}`);
-    }
-
-    const analyzePayload = await analyzeResponse.json();
-    const analysis = analyzePayload?.data || analyzePayload || {};
-
-    if (output) {
-      output.hidden = false;
-      output.innerHTML = `
-        <h4>Latest diagnosis</h4>
-        <p><strong>Root cause:</strong> ${analysis.root_cause || "Not available"}</p>
-        <p><strong>Anomaly detected:</strong> ${formatAnomalyValue(analysis.anomaly_detected ?? analysis.confidence ?? "-")}</p>
-      `;
-    }
-
-    if (table) {
-      table.innerHTML = "";
-      const incidentsResponse = await fetch(`${window.API_URL}/incidents`);
-      if (!incidentsResponse.ok) {
-        throw new Error(`Incidents request failed: ${incidentsResponse.status}`);
-      }
-
-      const incidentsPayload = await incidentsResponse.json();
-      const incidents = normalizeArrayResponse(incidentsPayload);
-
-      if (!incidents.length) {
-        table.innerHTML = '<tr><td colspan="5">No findings available</td></tr>';
-        return;
-      }
-
-      incidents.slice(0, 25).forEach((item) => {
-        table.innerHTML += `
-          <tr>
-            <td>${item.id ?? item.incident ?? "Incident"}</td>
-            <td>${item.service ?? item.service_name ?? "-"}</td>
-            <td>${item.root_cause ?? "Not available"}</td>
-            <td>${item.severity ?? item.confidence ?? item.score ?? "-"}</td>
-            <td>${item.created_at ?? item.created ?? item.time ?? "-"}</td>
-          </tr>
-        `;
-      });
-    }
-  } catch (error) {
-    console.error("RCA failed to load", error);
-    if (output) {
-      output.hidden = false;
-      output.innerHTML = "<p>Unable to load RCA findings.</p>";
-    }
-    if (table) {
-      table.innerHTML = '<tr><td colspan="5">Unable to load findings</td></tr>';
-    }
+  if (!table) {
+    return;
   }
+
+  try {
+    const incidentsResponse = await fetch(`${window.API_URL}/incidents`);
+    if (!incidentsResponse.ok) {
+      throw new Error(`Incidents request failed: ${incidentsResponse.status}`);
+    }
+
+    const incidentsPayload = await incidentsResponse.json();
+    const incidents = normalizeArrayResponse(incidentsPayload);
+
+    if (!incidents.length) {
+      table.innerHTML = '<tr><td colspan="5">No findings available</td></tr>';
+      return;
+    }
+
+    table.innerHTML = "";
+    incidents.slice(0, 25).forEach((item) => {
+      table.innerHTML += `
+        <tr>
+          <td>${item.id ?? item.incident ?? "Incident"}</td>
+          <td>${item.service ?? item.service_name ?? "-"}</td>
+          <td>${item.root_cause ?? "Not available"}</td>
+          <td>${item.severity ?? item.confidence ?? item.score ?? "-"}</td>
+          <td>${item.created_at ?? item.created ?? item.time ?? "-"}</td>
+        </tr>
+      `;
+    });
+  } catch (error) {
+    console.error("Unable to refresh incidents", error);
+    table.innerHTML = '<tr><td colspan="5">Unable to load findings</td></tr>';
+  }
+}
+
+async function loadRCA() {
+  const output = document.getElementById("analysisResult");
+
+  if (output) {
+    output.hidden = false;
+    output.innerHTML = `
+      <h4>Latest diagnosis</h4>
+      <p>Select an incident and run analysis to view a service-specific diagnosis.</p>
+    `;
+  }
+
+  await refreshIncidentTable();
 }
 
 window.addEventListener("load", loadRCA);
 
 const analyzeButton = document.getElementById("analyzeIncident");
 if (analyzeButton) {
+  const setAnalyzeButtonState = (isBusy) => {
+    analyzeButton.disabled = isBusy;
+    analyzeButton.innerHTML = isBusy
+      ? '<i class="fa-solid fa-spinner fa-spin"></i> Analyzing...'
+      : '<i class="fa-solid fa-brain"></i> Analyze Incident';
+  };
+
   analyzeButton.addEventListener("click", async () => {
+    if (analyzeButton.disabled) {
+      return;
+    }
+
     const service = document.getElementById("incidentService")?.value || "Payment Service";
     const message = document.getElementById("incidentMessage")?.value?.trim() || "Database connection timeout";
+
+    setAnalyzeButtonState(true);
 
     try {
       const incidentPayload = {
@@ -144,7 +149,7 @@ if (analyzeButton) {
         `;
       }
 
-      await loadRCA();
+      await refreshIncidentTable();
     } catch (error) {
       console.error("Analyze incident failed:", error);
       const output = document.getElementById("analysisResult");
@@ -156,11 +161,15 @@ if (analyzeButton) {
           <p>${error.message || "Please try again."}</p>
         `;
       }
+    } finally {
+      setAnalyzeButtonState(false);
     }
   });
 }
 
 const refreshButton = document.getElementById("refreshIncidents");
 if (refreshButton) {
-  refreshButton.addEventListener("click", loadRCA);
+  refreshButton.addEventListener("click", async () => {
+    await loadRCA();
+  });
 }

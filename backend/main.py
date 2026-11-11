@@ -1,5 +1,5 @@
 import logging
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from services.rca_service import analyze_incident
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -311,10 +311,10 @@ def severity_summary():
 # -------------------------------------------------------------------
 
 @app.get("/logs", tags=["Logs"])
-def read_logs():
+def read_logs(limit: int | None = Query(None, ge=1, le=500)):
     return success_response(
         {
-            "logs": get_logs()
+            "logs": get_logs(limit=limit)
         }
     )
 

@@ -24,16 +24,19 @@ def serialize_log(log):
     }
 
 
-def get_logs():
+def get_logs(limit=None):
     init_db()
     db = SessionLocal()
 
     try:
-        logs = db.scalars(
-            select(Log).order_by(
-                Log.timestamp.desc()
-            )
-        ).all()
+        query = select(Log).order_by(
+            Log.timestamp.desc()
+        )
+
+        if limit is not None:
+            query = query.limit(max(1, min(int(limit), 500)))
+
+        logs = db.scalars(query).all()
 
         serialized_logs = [
             serialize_log(log)
@@ -43,7 +46,7 @@ def get_logs():
         if serialized_logs:
             return serialized_logs
 
-        sample_logs = read_sample_logs()
+        sample_logs = read_sample_logs(limit=limit)
         if sample_logs:
             return sample_logs
 

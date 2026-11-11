@@ -114,7 +114,7 @@ def find_open_incident(db, service_name):
     return db.scalar(
         select(Incident)
         .where(
-            Incident.service == service_name,
+            Incident.service_name == service_name,
             Incident.status == "OPEN"
         )
         .order_by(
@@ -139,7 +139,7 @@ def create_or_link_incident(
         return existing_incident, False
 
     incident = Incident(
-        service=log.service_name,
+        service_name=log.service_name,
         root_cause=determine_root_cause(log),
         severity=determine_severity(log),
         status="OPEN",

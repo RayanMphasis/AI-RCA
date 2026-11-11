@@ -5,7 +5,8 @@ from sqlalchemy import select
 from database import SessionLocal
 from db_models import Incident, Log, Report
 from services.huggingface_service import (
-    generate_huggingface_rca
+    generate_huggingface_rca,
+    should_use_huggingface_rca
 )
 
 
@@ -100,6 +101,11 @@ def baseline_rca(
     incident,
     logs
 ):
+    service_label = str(
+        incident.service_name or "service"
+    ).strip()
+    service_name_lower = service_label.lower()
+
     messages = " ".join(
         str(log.message or "").lower()
         for log in logs
@@ -141,15 +147,14 @@ def baseline_rca(
         or "connection pool" in messages
     ):
         root_cause = (
-            "Probable database query timeout, connection-pool "
-            "exhaustion, or database resource bottleneck."
+            f"Probable database query timeout affecting {service_label}, "
+            "caused by connection-pool exhaustion or database resource contention."
         )
 
         recommendation = (
-            "Inspect slow queries, verify database indexes, "
-            "review connection-pool usage, check for leaked "
-            "connections, and confirm that database CPU and "
-            "memory capacity are sufficient."
+            f"Inspect slow queries for {service_label}, verify database indexes, "
+            "review connection-pool usage, check for leaked connections, and "
+            "confirm that database CPU and memory capacity are sufficient."
         )
 
         confidence = 0.90
@@ -157,16 +162,16 @@ def baseline_rca(
     elif (
         "payment" in messages
         or "payment-service" in services
+        or "payment" in service_name_lower
     ):
         root_cause = (
-            "Probable payment-service timeout or "
-            "downstream dependency failure."
+            f"Probable payment-service timeout or downstream dependency failure "
+            f"affecting {service_label}."
         )
 
         recommendation = (
-            "Check downstream payment dependencies, review "
-            "timeout and retry settings, and inspect "
-            "payment-service connection pools."
+            f"Check downstream payment dependencies for {service_label}, review "
+            "timeout and retry settings, and inspect payment-service connection pools."
         )
 
         confidence = 0.86
@@ -178,56 +183,51 @@ def baseline_rca(
             in {502, 503, 504}
             for log in logs
         )
+        or "gateway" in service_name_lower
     ):
         root_cause = (
-            "Probable upstream service unavailability "
-            "or gateway timeout."
+            f"Probable upstream service unavailability or gateway timeout affecting {service_label}."
         )
 
         recommendation = (
-            "Check upstream service health, gateway timeout "
-            "settings, retry policies, load-balancer health "
-            "checks, and circuit-breaker events."
+            f"Check upstream dependencies for {service_label}, review gateway timeout "
+            "settings, retry policies, load-balancer health checks, and circuit-breaker events."
         )
 
         confidence = 0.84
 
     elif maximum_cpu >= 90:
         root_cause = (
-            "Probable CPU saturation causing increased "
-            "request latency."
+            f"Probable CPU saturation causing increased request latency for {service_label}."
         )
 
         recommendation = (
-            "Inspect CPU-intensive processes, review recent "
-            "deployments, and consider horizontal scaling."
+            f"Inspect CPU-intensive processes for {service_label}, review recent deployments, "
+            "and consider horizontal scaling."
         )
 
         confidence = 0.80
 
     elif maximum_memory >= 90:
         root_cause = (
-            "Probable memory pressure affecting "
-            "application performance."
+            f"Probable memory pressure affecting application performance for {service_label}."
         )
 
         recommendation = (
-            "Inspect heap usage, memory leaks, cache growth, "
-            "garbage collection, and container memory limits."
+            f"Inspect heap usage, memory leaks, cache growth, and container memory limits for {service_label}."
         )
 
         confidence = 0.80
 
     else:
         root_cause = (
-            "Abnormal latency and resource utilization were "
-            "detected, but no single dependency was conclusive."
+            f"Abnormal latency and resource utilization were detected for {service_label}, "
+            "but no single dependency was conclusive."
         )
 
         recommendation = (
-            "Review the related logs, compare service metrics "
-            "with the deployment timeline, and inspect "
-            "downstream dependencies."
+            f"Review the related logs for {service_label}, compare service metrics with the deployment timeline, "
+            "and inspect downstream dependencies."
         )
 
         confidence = 0.65
@@ -322,51 +322,57 @@ def analyze_incident(
         analysis_source = "rule-based"
         model_name = "rule-based-fallback"
 
-        try:
-            log_context = build_log_context(
-                logs
-            )
-
-            model_analysis = (
-                generate_huggingface_rca(
-                    incident,
-                    log_context
+        if should_use_huggingface_rca():
+            try:
+                log_context = build_log_context(
+                    logs
                 )
-            )
 
-            analysis = {
-                "alert": baseline_analysis["alert"],
-                "severity": baseline_analysis["severity"],
-                "root_cause": (
-                    model_analysis["root_cause"]
-                ),
-                "recommendation": (
-                    model_analysis["recommendation"]
-                ),
-                "confidence_score": (
-                    model_analysis[
-                        "confidence_score"
-                    ]
+                model_analysis = (
+                    generate_huggingface_rca(
+                        incident,
+                        log_context
+                    )
                 )
-            }
 
-            analysis_source = "hugging-face"
+                analysis = {
+                    "alert": baseline_analysis["alert"],
+                    "severity": baseline_analysis["severity"],
+                    "root_cause": (
+                        model_analysis["root_cause"]
+                    ),
+                    "recommendation": (
+                        model_analysis["recommendation"]
+                    ),
+                    "confidence_score": (
+                        model_analysis[
+                            "confidence_score"
+                        ]
+                    )
+                }
 
-            model_name = model_analysis.get(
-                "model_name",
-                "google/flan-t5-small"
+                analysis_source = "hugging-face"
+
+                model_name = model_analysis.get(
+                    "model_name",
+                    "google/flan-t5-small"
+                )
+
+            except Exception as error:
+                logger.warning(
+                    "Hugging Face RCA failed. "
+                    "Using rule-based fallback: %s",
+                    error
+                )
+
+                analysis = baseline_analysis
+                analysis_source = "rule-based"
+                model_name = "rule-based-fallback"
+        else:
+            logger.info(
+                "Hugging Face RCA is disabled; using rule-based analysis for incident %s.",
+                incident_id
             )
-
-        except Exception as error:
-            logger.warning(
-                "Hugging Face RCA failed. "
-                "Using rule-based fallback: %s",
-                error
-            )
-
-            analysis = baseline_analysis
-            analysis_source = "rule-based"
-            model_name = "rule-based-fallback"
 
         report = Report(
             incident_id=incident.id,
