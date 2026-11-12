@@ -35,3 +35,62 @@ async function loadReports() {
 }
 
 window.addEventListener("load", loadReports);
+
+document.addEventListener("DOMContentLoaded", () => {
+  const generateReportBtn = document.getElementById("generateReportBtn");
+  generateReportBtn.addEventListener("click", async () => {
+    const logIdInput = document.getElementById("message").value.trim();
+    if (!logIdInput) {
+      alert("Please enter a log ID.");
+      return;
+    }
+    try {
+      const response = await fetch(
+        `${window.API_URL}/reports/${encodeURIComponent(logIdInput)}`
+      );
+      if (!response.ok) {
+        throw new Error("Unable to generate the report.");
+      }
+      const reportData = await response.json();
+      renderGeneratedReport(reportData);
+      alert("Report generated successfully.");
+    } catch (error) {
+      console.error("Report generation failed", error);
+      alert("Failed to generate report.");
+    }
+  });
+});
+
+function renderGeneratedReport(report) {
+  const container = document.getElementById("generatedReportContainer");
+  if (!container) return;
+
+  const fields = [
+    ["Log ID", report.log_id || report.id || "-"],
+    ["Root Cause", report.root_cause || report.rootCause || "Not available"],
+    ["Severity", report.severity || "-"],
+    ["Confidence", report.confidence_score != null ? `${(Number(report.confidence_score) * 100).toFixed(0)}%` : "-"],
+    ["Model", report.model_name || report.model || "-"],
+    ["Recommendation", report.recommendation || "No recommendation available"],
+    ["Generated At", report.created_at || report.generated_at || new Date().toISOString()]
+  ];
+
+  const rows = fields
+    .map(
+      ([label, value]) => `
+        <div class="report-field">
+          <strong>${label}:</strong>
+          <span>${value}</span>
+        </div>`
+    )
+    .join("");
+
+  container.innerHTML = `
+    <div class="report-card generated">
+      <h3>${report.name || report.title || "Generated Report"}</h3>
+      <div class="report-fields">${rows}</div>
+      <button type="button" class="download-btn" onclick="window.print()">Print Report</button>
+    </div>
+  `;
+  container.scrollIntoView({ behavior: "smooth" });
+}
