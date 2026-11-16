@@ -4,23 +4,16 @@ from functools import lru_cache
 
 import torch
 from transformers import (
-    AutoModelForSeq2SeqLM,
+    AutoModelForCausalLM,
     AutoTokenizer
 )
 
 
 logger = logging.getLogger(__name__)
 
-MODEL_NAME = "google/flan-t5-small"
-
+MODEL_NAME = "Qwen/Qwen2.5-0.5B-Instruct"
 MAX_INPUT_TOKENS = 512
-MAX_OUTPUT_TOKENS = 100
-
-
-def should_use_huggingface_rca():
-    """Return True only when the optional AI model is explicitly enabled."""
-    value = os.getenv("USE_HUGGINGFACE_RCA", "").strip().lower()
-    return value in {"1", "true", "yes", "on"}
+MAX_OUTPUT_TOKENS = 200
 
 
 @lru_cache(maxsize=1)
@@ -30,13 +23,14 @@ def get_model_components():
 
     The model is loaded only once per application process.
     """
-
+    print(f"Loading model: {MODEL_NAME}")
     tokenizer = AutoTokenizer.from_pretrained(
         MODEL_NAME
     )
 
-    model = AutoModelForSeq2SeqLM.from_pretrained(
-        MODEL_NAME
+    model = AutoModelForCausalLM.from_pretrained(
+    MODEL_NAME,
+    torch_dtype="auto"
     )
 
     device = torch.device(
@@ -66,7 +60,7 @@ def get_generator():
 
 def generate_text(prompt):
     """
-    Generate one deterministic response from FLAN-T5.
+    Generate one deterministic response from Qwen.
     """
 
     if not should_use_huggingface_rca():
@@ -75,12 +69,42 @@ def generate_text(prompt):
             "Set USE_HUGGINGFACE_RCA=true to enable it."
         )
 
-    tokenizer, model, device = (
-        get_model_components()
+    tokenizer, model, device = get_model_components()
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                """You are a Senior Site Reliability Engineer with expertise in:
+                - Kubernetes
+                - Docker
+                - MySQL
+                - PostgreSQL
+                - Redis
+                - NGINX
+                - Microservices
+                - Cloud Infrastructure
+                - Observability
+                - Production Incident Management
+                Generate concise, technically accurate RCAs.
+                Never repeat the prompt.
+                Never explain your reasoning."""
+            )
+        },
+        {
+            "role": "user",
+            "content": prompt
+        }
+    ]
+
+    text = tokenizer.apply_chat_template(
+        messages,
+        tokenize=False,
+        add_generation_prompt=True
     )
 
     encoded_inputs = tokenizer(
-        prompt,
+        text,
         return_tensors="pt",
         truncation=True,
         max_length=MAX_INPUT_TOKENS
@@ -96,36 +120,60 @@ def generate_text(prompt):
             **encoded_inputs,
             max_new_tokens=MAX_OUTPUT_TOKENS,
             do_sample=False,
-            num_beams=2,
-            early_stopping=True
+            pad_token_id=tokenizer.eos_token_id
+        )
+        
+
+        new_tokens = generated_tokens[
+        0,
+        encoded_inputs["input_ids"].shape[1]:
+        ]
+
+        generated_text = tokenizer.decode(
+        new_tokens,
+        skip_special_tokens=True
         )
 
-    generated_text = tokenizer.decode(
-        generated_tokens[0],
-        skip_special_tokens=True
-    )
-
     return generated_text.strip()
-
 
 def build_root_cause_prompt(
     incident,
     log_context
 ):
     return f"""
-Determine the underlying technical cause of this incident.
+You are a Senior Site Reliability Engineer performing a production incident review.
 
-Service: {incident.service_name}
+Analyze the incident details and logs.
+
+Identify the MOST PROBABLE underlying technical cause.
+
+Rules:
+- Return exactly ONE sentence.
+- Maximum 20 words.
+- Identify the SINGLE primary root cause.
+- Focus on causes, not symptoms.
+- When multiple failures exist, select the earliest failure that triggered the cascade.
+- Do not mention metrics, percentages, latency values, CPU values, or memory values.
+- Do not explain your reasoning.
+- Do not mention service names.
+- Do not mention the incident severity.
+
+Common production failure patterns:
+
+- Redis outage -> cache misses -> database overload
+- Connection pool exhaustion -> request timeout cascade
+- Liveness probe failures -> CrashLoopBackOff
+- Upstream dependency failures -> circuit breaker activation
+- Database contention -> elevated latency and request failures
+
+Incident Details:
 Severity: {incident.severity}
-Preliminary finding: {incident.root_cause}
+Preliminary Finding: {incident.root_cause}
 
-System logs:
+Logs:
 {log_context}
 
-Respond with one sentence describing only the underlying
-technical failure. Do not repeat the service name, severity,
-HTTP status, prompt instructions, or the words good answer
-or bad answer.
+Root Cause:
 """.strip()
 
 def build_recommendation_prompt(
@@ -134,17 +182,57 @@ def build_recommendation_prompt(
     root_cause
 ):
     return f"""
-Provide one corrective action for this production incident.
+You are a Senior Site Reliability Engineer performing a production incident review.
 
-Service: {incident.service_name}
-Root cause: {root_cause}
+Provide the SINGLE best remediation for preventing recurrence of the incident.
 
-System logs:
+Rules:
+- Return exactly ONE sentence.
+- Be specific and technically actionable.
+- Focus on the most probable engineering fix.
+- Include preventive measures, not just immediate recovery steps.
+- Prefer recommendations involving:
+  - circuit breakers
+  - retries with exponential backoff
+  - connection pool tuning
+  - caching strategies
+  - autoscaling
+  - Kubernetes health checks
+  - failover mechanisms
+  - rate limiting
+  - resource allocation
+  - monitoring and alerting
+- Avoid generic actions such as:
+  - restart the service
+  - restart the instance
+  - investigate logs
+  - contact support
+unless they are the primary corrective action.
+- Do not repeat the root cause.
+- Do not repeat the incident description.
+- Do not mention service names.
+- Do not explain your reasoning.
+
+When possible, recommend:
+- failover mechanisms
+- autoscaling policies
+- connection pool tuning
+- circuit breaker tuning
+- cache protection
+- database protection
+- health-check corrections
+
+Do not recommend restarting services unless restart is the primary corrective action.
+
+
+
+Root Cause:
+{root_cause}
+
+Logs:
 {log_context}
 
-Respond with one sentence containing only a specific technical
-remediation. Do not repeat the service name, severity, root
-cause heading, prompt instructions, or input text.
+Recommendation:
 """.strip()
 
 def clean_generated_text(text):
@@ -194,14 +282,14 @@ def validate_generated_result(
             "Hugging Face returned an empty recommendation"
         )
 
-    if len(normalized_cause.split()) < 5:
+    if len(normalized_cause.split()) < 3:
         raise ValueError(
             "Hugging Face returned an incomplete root cause"
         )
 
     if len(
-        normalized_recommendation.split()
-    ) < 5:
+    normalized_recommendation
+    ) < 20:
         raise ValueError(
             "Hugging Face returned an incomplete recommendation"
         )
@@ -286,4 +374,24 @@ def generate_huggingface_rca(
         "recommendation": recommendation,
         "confidence_score": 0.75,
         "model_name": MODEL_NAME
+    }
+
+
+
+def should_use_huggingface_rca():
+    value = os.getenv(
+        "USE_HUGGINGFACE_RCA",
+        ""
+    ).strip().lower()
+
+    print(
+        "USE_HUGGINGFACE_RCA VALUE =",
+        value
+    )
+
+    return value in {
+        "1",
+        "true",
+        "yes",
+        "on"
     }

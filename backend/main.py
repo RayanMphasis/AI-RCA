@@ -47,6 +47,9 @@ from services.rca_service import (
     analyze_incident
 )
 
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # -------------------------------------------------------------------
 # Logging configuration
