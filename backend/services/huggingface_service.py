@@ -11,9 +11,65 @@ from transformers import (
 
 logger = logging.getLogger(__name__)
 
-MODEL_NAME = "Qwen/Qwen2.5-0.5B-Instruct"
+MODEL_NAME = "Qwen/Qwen2.5-1.5B-Instruct"
 MAX_INPUT_TOKENS = 512
 MAX_OUTPUT_TOKENS = 200
+
+
+
+def validate_root_cause_against_evidence(
+    root_cause,
+    evidence
+):
+    root = root_cause.lower()
+
+    if (
+        "redis" in root and
+        "redis_failure" not in evidence
+    ):
+        raise ValueError(
+            "Root cause references Redis without evidence."
+        )
+
+    if (
+        "network" in root and
+        "network_failure" not in evidence
+    ):
+        raise ValueError(
+            "Root cause references network issue without evidence."
+        )
+
+    if (
+        "kubernetes" in root and
+        "crash_loop" not in evidence
+    ):
+        raise ValueError(
+            "Root cause references Kubernetes without evidence."
+        )
+
+EVIDENCE_PRIORITY = {
+    "memory_exhaustion": 100,
+    "connection_pool_exhaustion": 90,
+    "redis_failure": 85,
+    "failed_health_check": 80,
+    "circuit_breaker": 70,
+    "request_timeout": 40
+}
+
+
+
+
+
+
+def get_primary_signal(evidence):
+    if not evidence:
+        return "unknown"
+
+    return max(
+        evidence,
+        key=lambda x: EVIDENCE_PRIORITY.get(x, 0)
+    )
+
 
 
 @lru_cache(maxsize=1)
@@ -140,12 +196,34 @@ def build_root_cause_prompt(
     incident,
     log_context
 ):
+
+    evidence = extract_evidence(log_context)
+    primary_signal = get_primary_signal(evidence)
     return f"""
 You are a Senior Site Reliability Engineer performing a production incident review.
 
 Analyze the incident details and logs.
 
 Identify the MOST PROBABLE underlying technical cause.
+
+
+Primary Evidence:
+{primary_signal}
+
+Supporting Evidence:
+{", ".join(evidence)}
+
+Evidence Detected:
+{", ".join(evidence)}
+
+
+CRITICAL:
+
+The detected evidence was extracted directly from logs.
+
+Use the detected evidence as the primary source for root-cause determination.
+
+Do not introduce causes outside the detected evidence list.
 
 Rules:
 - Return exactly ONE sentence.
@@ -158,23 +236,59 @@ Rules:
 - Do not mention service names.
 - Do not mention the incident severity.
 
-Common production failure patterns:
+Evidence-Based Analysis Rules:
 
-- Redis outage -> cache misses -> database overload
-- Connection pool exhaustion -> request timeout cascade
-- Liveness probe failures -> CrashLoopBackOff
-- Upstream dependency failures -> circuit breaker activation
-- Database contention -> elevated latency and request failures
+- Use only failures explicitly present in the logs.
+- Do not infer Redis failures unless Redis is named.
+- Do not infer cache failures unless cache components are named.
+- Do not infer network failures unless connectivity errors are present.
+- Do not infer Kubernetes failures unless Kubernetes events are present.
+- Do not infer database failures unless database evidence is present.
+- If multiple failures exist, identify the first directly observed failure.
+
+CRITICAL RULE:
+
+Evidence Priority Order:
+1. Application and system logs
+2. Error messages
+3. Metrics mentioned in logs
+4. Incident description
+
+Always prioritize higher-ranked evidence.
+
+Do not invent preceding failures, hidden causes, or missing events.
+If a causal step is not present in the logs, do not include it.
+
+Do not assume:
+- Redis failures
+- Cache problems
+- Connection pool exhaustion
+- Memory leaks
+- Network failures
+- Kubernetes issues
+
+unless explicitly mentioned in the incident details or logs.
+
 
 Incident Details:
-Severity: {incident.severity}
-Preliminary Finding: {incident.root_cause}
+
+Reported Incident Description:
+{incident.root_cause}
+
+WARNING:
+This description may be inaccurate.
+
+When incident metadata conflicts with logs,
+treat the logs as authoritative.
 
 Logs:
 {log_context}
 
 Root Cause:
 """.strip()
+
+
+
 
 def build_recommendation_prompt(
     incident,
@@ -184,47 +298,40 @@ def build_recommendation_prompt(
     return f"""
 You are a Senior Site Reliability Engineer performing a production incident review.
 
-Provide the SINGLE best remediation for preventing recurrence of the incident.
+Provide the SINGLE most effective remediation that would prevent recurrence.
 
 Rules:
 - Return exactly ONE sentence.
 - Be specific and technically actionable.
-- Focus on the most probable engineering fix.
-- Include preventive measures, not just immediate recovery steps.
-- Prefer recommendations involving:
-  - circuit breakers
-  - retries with exponential backoff
-  - connection pool tuning
-  - caching strategies
-  - autoscaling
-  - Kubernetes health checks
-  - failover mechanisms
-  - rate limiting
-  - resource allocation
-  - monitoring and alerting
-- Avoid generic actions such as:
-  - restart the service
-  - restart the instance
-  - investigate logs
-  - contact support
-unless they are the primary corrective action.
+- Base your recommendation ONLY on evidence present in the root cause and logs.
+- Recommend the corrective action most closely related to the identified failure.
+- Focus on prevention, not immediate recovery.
 - Do not repeat the root cause.
 - Do not repeat the incident description.
 - Do not mention service names.
 - Do not explain your reasoning.
 
-When possible, recommend:
-- failover mechanisms
-- autoscaling policies
-- connection pool tuning
-- circuit breaker tuning
-- cache protection
-- database protection
-- health-check corrections
+CRITICAL:
+- Do not introduce technologies, systems, or failure modes that are not present in the logs.
+- Do not recommend connection pool tuning unless a connection pool issue is explicitly mentioned.
+- Do not recommend circuit breakers unless upstream failures or circuit breakers are explicitly mentioned.
+- Do not recommend retries unless retries are explicitly relevant.
+- Do not recommend caching solutions unless cache-related failures are explicitly mentioned.
+- Do not recommend Kubernetes actions unless Kubernetes-related failures are explicitly mentioned.
 
-Do not recommend restarting services unless restart is the primary corrective action.
+Examples:
 
+Root Cause:
+Unhandled application exception during request processing.
 
+Recommendation:
+Implement structured exception handling, improve error logging, and add automated tests covering the failing execution path.
+
+Root Cause:
+Database connection pool exhaustion caused request timeouts.
+
+Recommendation:
+Increase connection pool capacity, identify leaked connections, and monitor pool utilization thresholds.
 
 Root Cause:
 {root_cause}
@@ -247,10 +354,77 @@ def clean_generated_text(text):
         str(text).strip().split()
     )
 
+def extract_evidence(log_context):
+    text = log_context.lower()
+
+    evidence = []
+
+    if "outofmemoryerror" in text:
+        evidence.append("memory_exhaustion")
+
+    if "jvm heap" in text:
+        evidence.append("memory_exhaustion")
+
+    if "oomkilled" in text:
+        evidence.append("memory_exhaustion")
+
+    if "connection pool" in text:
+        evidence.append("connection_pool_exhaustion")
+
+    if "redis" in text:
+        evidence.append("redis_failure")
+
+    if "cache miss" in text:
+        evidence.append("cache_failure")
+
+    if "crashloopbackoff" in text:
+        evidence.append("crash_loop")
+
+    if "liveness probe" in text:
+        evidence.append("failed_health_check")
+
+    if "circuit breaker" in text:
+        evidence.append("circuit_breaker")
+
+    if "timeout" in text:
+        evidence.append("request_timeout")
+
+    if "nullpointerexception" in text:
+        evidence.append("application_exception")
+
+    if "unhandled exception" in text:
+        evidence.append("application_exception")
+
+    if "process terminated" in text:
+        evidence.append("process_termination")
+    
+    if "out of memory" in text:
+        evidence.append("memory_exhaustion")
+    
+    if "heap exhausted" in text:
+        evidence.append("memory_exhaustion")
+    
+    if "heap usage" in text:
+        evidence.append("memory_exhaustion")
+    
+    if "sql query timeout" in text:
+        evidence.append("database_timeout")
+    
+    if "database timeout" in text:
+        evidence.append("database_timeout")
+    
+    if "process terminated" in text:
+        evidence.append("process_termination")
+    
+    if "active connections exceeded" in text:
+        evidence.append("connection_pool_exhaustion")
+
+    return sorted(set(evidence))
 
 def validate_generated_result(
     root_cause,
-    recommendation
+    recommendation,
+    log_context
 ):
     invalid_phrases = [
         "bad answer",
@@ -293,89 +467,34 @@ def validate_generated_result(
         raise ValueError(
             "Hugging Face returned an incomplete recommendation"
         )
-
     for phrase in invalid_phrases:
         if phrase in normalized_cause:
             raise ValueError(
                 "Hugging Face returned an invalid "
                 f"root cause: {root_cause}"
-            )
+                )
 
         if phrase in normalized_recommendation:
             raise ValueError(
                 "Hugging Face returned an invalid "
                 f"recommendation: {recommendation}"
-            )
-
-
-def generate_huggingface_rca(
-    incident,
-    log_context
-):
-    """
-    Generate an RCA using two separate model calls.
-
-    The first call determines the most probable root cause.
-    The second call generates a remediation recommendation
-    using the generated root cause as additional context.
-    """
-
-    if not should_use_huggingface_rca():
-        raise RuntimeError(
-            "Hugging Face RCA is disabled; falling back to the rule-based analyzer."
         )
+    CLAIM_TO_EVIDENCE = {
+    "redis": "redis_failure",
+    "cache": "cache_failure",
+    "network": "network_failure",
+    "kubernetes": "crash_loop",
+    "liveness probe": "failed_health_check",
+    "connection pool": "connection_pool_exhaustion"
+}
+    evidence = extract_evidence(log_context)
 
-    root_cause_prompt = build_root_cause_prompt(
-        incident,
-        log_context
-    )
-
-    root_cause = generate_text(
-        root_cause_prompt
-    )
-
-    root_cause = clean_generated_text(
-        root_cause
-    )
-
-    recommendation_prompt = (
-        build_recommendation_prompt(
-            incident,
-            log_context,
-            root_cause
-        )
-    )
-
-    recommendation = generate_text(
-        recommendation_prompt
-    )
-
-    recommendation = clean_generated_text(
-        recommendation
-    )
-
-    print("\n" + "=" * 70)
-    print("HUGGING FACE ROOT CAUSE")
-    print("=" * 70)
-    print(root_cause)
-
-    print("\nHUGGING FACE RECOMMENDATION")
-    print("=" * 70)
-    print(recommendation)
-    print("=" * 70 + "\n")
-
-    validate_generated_result(
-        root_cause,
-        recommendation
-    )
-
-    return {
-        "root_cause": root_cause,
-        "recommendation": recommendation,
-        "confidence_score": 0.75,
-        "model_name": MODEL_NAME
-    }
-
+    for claim, required_evidence in CLAIM_TO_EVIDENCE.items():
+        if (claim in normalized_cause
+        and required_evidence not in evidence
+        ):
+            raise ValueError(
+                f"Generated unsupported claim: {claim}")
 
 
 def should_use_huggingface_rca():
@@ -394,4 +513,142 @@ def should_use_huggingface_rca():
         "true",
         "yes",
         "on"
+    }
+
+def generate_huggingface_rca(
+    incident,
+    log_context
+):
+    """
+    Generate an RCA using two separate model calls.
+
+    1. Generate root cause
+    2. Validate against extracted evidence
+    3. Retry once if hallucinations are detected
+    4. Generate recommendation
+    """
+
+    if not should_use_huggingface_rca():
+        raise RuntimeError(
+            "Hugging Face RCA is disabled; falling back to the rule-based analyzer."
+        )
+
+    evidence = extract_evidence(
+        log_context
+    )
+
+    primary_signal = get_primary_signal(
+        evidence
+    )
+
+    #
+    # FIRST ATTEMPT
+    #
+    root_cause_prompt = build_root_cause_prompt(
+        incident,
+        log_context
+    )
+
+    root_cause = generate_text(
+        root_cause_prompt
+    )
+
+    root_cause = clean_generated_text(
+        root_cause
+    )
+
+    try:
+
+        validate_root_cause_against_evidence(
+            root_cause,
+            evidence
+        )
+
+    except ValueError as e:
+
+        print("\n" + "=" * 70)
+        print("RETRYING WITH EVIDENCE CONSTRAINTS")
+        print("=" * 70)
+        print("Validation Error:", str(e))
+        print("Primary Evidence:", primary_signal)
+        print("Supporting Evidence:", evidence)
+
+        retry_prompt = f"""
+You previously generated a root cause containing unsupported claims.
+
+Primary Evidence:
+{primary_signal}
+
+Supporting Evidence:
+{", ".join(evidence)}
+
+Logs:
+{log_context}
+
+Rules:
+- Return exactly ONE sentence.
+- Use ONLY the evidence provided.
+- Select the primary technical failure.
+- Do not introduce Redis unless redis_failure exists.
+- Do not introduce network failures unless network_failure exists.
+- Do not introduce Kubernetes failures unless crash_loop exists.
+- Do not invent hidden causes.
+- Do not invent preceding causes.
+- Do not mention technologies not supported by evidence.
+
+Root Cause:
+""".strip()
+
+        root_cause = generate_text(
+            retry_prompt
+        )
+
+        root_cause = clean_generated_text(
+            root_cause
+        )
+
+        validate_root_cause_against_evidence(
+            root_cause,
+            evidence
+        )
+
+    recommendation_prompt = (
+        build_recommendation_prompt(
+            incident,
+            log_context,
+            root_cause
+        )
+    )
+
+    recommendation = generate_text(
+        recommendation_prompt
+    )
+
+    recommendation = clean_generated_text(
+        recommendation
+    )
+
+
+    print("\n" + "=" * 70)
+    print("HUGGING FACE ROOT CAUSE")
+    print("=" * 70)
+    print(root_cause)
+
+    print("\nHUGGING FACE RECOMMENDATION")
+    print("=" * 70)
+    print(recommendation)
+    print("=" * 70 + "\n")
+
+
+    validate_generated_result(
+        root_cause,
+        recommendation,
+        log_context
+    )
+
+    return {
+        "root_cause": root_cause,
+        "recommendation": recommendation,
+        "confidence_score": 0.75,
+        "model_name": MODEL_NAME
     }
