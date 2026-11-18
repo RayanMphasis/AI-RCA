@@ -211,3 +211,8 @@ class Report(Base):
         default=utc_now,
         nullable=False
     )
+
+    category = Column(
+    String(50),
+    nullable=True
+    )

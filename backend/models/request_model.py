@@ -1,5 +1,15 @@
 from pydantic import BaseModel
+from enum import Enum
 
+
+class RCACategory(str, Enum):
+    MEMORY = "MEMORY"
+    DATABASE = "DATABASE"
+    CACHE = "CACHE"
+    APPLICATION = "APPLICATION"
+    KUBERNETES = "KUBERNETES"
+    DEPENDENCY = "DEPENDENCY"
+    UNKNOWN = "UNKNOWN"
 
 class IncidentCreate(BaseModel):
     service_name: str
@@ -17,6 +27,7 @@ class ReportCreate(BaseModel):
     alert: str
     severity: str
     root_cause: str
+    category: RCACategory
 
 
 class LogCreate(BaseModel):
