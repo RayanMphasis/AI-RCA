@@ -1,5 +1,5 @@
 import logging
-
+import traceback
 from sqlalchemy import select
 
 from database import SessionLocal
@@ -323,9 +323,23 @@ def analyze_incident(
         model_name = "rule-based-fallback"
 
         if should_use_huggingface_rca():
+
+            print("\n" + "=" * 80)
+            print("HUGGING FACE RCA ENABLED")
+            print("=" * 80)
+
             try:
+
                 log_context = build_log_context(
                     logs
+                )
+
+                print(
+                    f"Generating RCA for incident {incident.id}"
+                )
+
+                print(
+                    f"Service: {incident.service_name}"
                 )
 
                 model_analysis = (
@@ -333,6 +347,10 @@ def analyze_incident(
                         incident,
                         log_context
                     )
+                )
+
+                print(
+                    "Model returned successfully"
                 )
 
                 analysis = {
@@ -355,25 +373,54 @@ def analyze_incident(
 
                 model_name = model_analysis.get(
                     "model_name",
-                    "google/flan-t5-small"
+                    "Qwen/Qwen2.5-0.5B-Instruct"
+                )
+
+                print(
+                    f"Analysis source: {analysis_source}"
+                )
+
+                print(
+                    f"Model name: {model_name}"
                 )
 
             except Exception as error:
-                logger.warning(
-                    "Hugging Face RCA failed. "
-                    "Using rule-based fallback: %s",
-                    error
+
+                print("\n" + "=" * 80)
+                print("HUGGING FACE ERROR")
+                print("=" * 80)
+
+                print(
+                    f"Error Type: {type(error).__name__}"
+                )
+
+                print(
+                    f"Error Message: {error}"
+                )
+
+                traceback.print_exc()
+
+                print("=" * 80 + "\n")
+
+                logger.exception(
+                    "Hugging Face RCA failed"
                 )
 
                 analysis = baseline_analysis
                 analysis_source = "rule-based"
                 model_name = "rule-based-fallback"
+
         else:
-            logger.info(
-                "Hugging Face RCA is disabled; using rule-based analysis for incident %s.",
-                incident_id
+
+            print(
+                "USE_HUGGINGFACE_RCA disabled"
             )
 
+            logger.info(
+                "Hugging Face RCA is disabled; "
+                "using rule-based analysis for incident %s.",
+                incident_id
+            )
         report = Report(
             incident_id=incident.id,
             alert=analysis["alert"],
