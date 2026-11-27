@@ -79,19 +79,24 @@ function renderLogs(logs) {
 
   if (!logs.length) {
     table.replaceChildren();
-    table.innerHTML = '<tr><td colspan="4">No logs found</td></tr>';
+    table.innerHTML = '<tr><td colspan="5">No logs found</td></tr>';
     if (countNode) countNode.innerText = "0 logs found";
     return;
   }
 
   visibleLogs.forEach((log) => {
     const row = document.createElement("tr");
-    const timestamp = log.timestamp ?? log.time ?? log.created_at ?? log.date ?? "-";
-    const level = log.level ?? log.severity ?? log.log_level ?? "-";
-    const service = log.service ?? log.service_name ?? log.log_source ?? "-";
-    const message = log.message ?? log.log_message ?? "-";
+    const id = log.id ?? "-";
+const timestamp = log.timestamp ?? log.time ?? log.created_at ?? log.date ?? "-";
+const level = log.level ?? log.severity ?? log.log_level ?? "-";
+const service = log.service ?? log.service_name ?? log.log_source ?? "-";
+let message = log.message ?? log.log_message ?? "-";
 
-    [timestamp, level, service, message].forEach((value) => {
+// Remove timestamp and level from message if present
+message = String(message)
+  .replace(/^\d{4}-\d{2}-\d{2}[\sT]\d{2}:\d{2}:\d{2},?\d*\s*-\s*(INFO|ERROR|WARNING|CRITICAL)\s*-\s*/i, "");
+
+[id, timestamp, level, service, message].forEach((value) => {
       const cell = document.createElement("td");
       cell.textContent = String(value ?? "-");
       row.appendChild(cell);
@@ -169,6 +174,7 @@ async function loadLogs() {
 
     const payload = await response.json();
     const logs = unwrapLogs(payload);
+    console.log("Received logs:", logs.length);
     allLogs = logs;
 
     applyFilters();
@@ -178,7 +184,8 @@ async function loadLogs() {
     }
   } catch (error) {
     console.error("Logs failed to load", error);
-    table.innerHTML = '<tr><td colspan="4">Failed to load logs</td></tr>';
+    table.innerHTML = '<tr><td colspan="5">Failed to load logs</td></tr>';
+
     if (countNode) countNode.innerText = "Unable to load logs";
   }
 }

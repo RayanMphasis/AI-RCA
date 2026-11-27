@@ -77,22 +77,13 @@
           <i class="fa-solid fa-diagram-project"></i>
           <span>RCA Analysis</span>
         </a>
-
-        <a
-          href="service.html"
-          class="nav-link"
-        >
-          <i class="fa-solid fa-server"></i>
-          <span>Services</span>
+        <a href="alerts.html" class="nav-link">
+         <i class="fa-solid fa-bell"></i>
+        <span>Alerts</span>
         </a>
 
-        <a
-          href="#alerts"
-          class="nav-link"
-        >
-          <i class="fa-regular fa-bell"></i>
-          <span>Alerts</span>
-        </a>
+        
+          
 
         <a
           href="reports.html"
@@ -144,28 +135,12 @@
         </div>
 
         <div class="header-actions">
-          <div class="health-badge">
-            <span class="health-dot"></span>
+          <a class="icon-button" href="alerts.html" aria-label="Notifications">
+    <i class="fa-regular fa-bell"></i>
+</a>
+          
 
-            <span id="systemHealthText">
-              Loading system status...
-            </span>
-          </div>
-
-          <a
-            class="icon-button"
-            href="#alerts"
-            aria-label="View notifications"
-          >
-            <i class="fa-regular fa-bell"></i>
-
-            <span
-              id="notificationCount"
-              class="notification-count"
-            >
-              0
-            </span>
-          </a>
+          
 
           <div class="profile">
             <div class="avatar">
@@ -391,31 +366,8 @@
         </article>
 
         <!-- Service status -->
-        <article class="panel status-panel">
-          <div class="panel-header">
-            <div class="panel-title">
-              <span class="panel-icon status-icon">
-                <i class="fa-solid fa-heart-pulse"></i>
-              </span>
-
-              <div>
-                <h3>System Status</h3>
-                <p>Live service health overview</p>
-              </div>
-            </div>
-
-            <a href="service.html">
-              View
-            </a>
-          </div>
-
-          <div
-            id="serviceStatusList"
-            class="service-status-list"
-          >
-            <p>Loading service health...</p>
-          </div>
-        </article>
+        
+          
 
         <!-- RCA panel -->
         <article class="panel rca-analysis-panel">
@@ -609,31 +561,7 @@
         </article>
 
         <!-- Alerts -->
-        <article
-          id="alerts"
-          class="panel bottom-panel"
-        >
-          <div class="panel-header">
-            <div class="panel-title">
-              <span class="panel-icon alerts-icon">
-                <i class="fa-solid fa-bell"></i>
-              </span>
-
-              <div>
-                <h3>Alerts &amp; Notifications</h3>
-                <p>Recent system events</p>
-              </div>
-            </div>
-
-            <a href="#alerts">
-              View All
-            </a>
-          </div>
-
-          <div class="alert-list">
-            <p>Loading alerts...</p>
-          </div>
-        </article>
+        
 
       </section>
 
@@ -643,6 +571,6 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="dashboard-api.js"></script>
   <script src="script-v2.js"></script>
-  <script src="alerts.js"></script>
+  
 </body>
 </html>

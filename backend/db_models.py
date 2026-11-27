@@ -168,6 +168,11 @@ class Report(Base):
         primary_key=True,
         index=True
     )
+    log_id = Column(
+    Integer,
+    nullable=True,
+    index=True
+    )
 
     incident_id = Column(
         Integer,

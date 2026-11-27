@@ -1,3 +1,4 @@
+
 import logging
 import traceback
 from sqlalchemy import select
@@ -24,10 +25,7 @@ def serialize_report(report):
         "root_cause": report.root_cause,
         "recommendation": report.recommendation,
         "confidence_score": report.confidence_score,
-
-        # Use underscore, not model.name
         "model_name": report.model_name,
-
         "generated_at": (
             report.generated_at.isoformat()
             if report.generated_at
@@ -104,6 +102,7 @@ def baseline_rca(
     service_label = str(
         incident.service_name or "service"
     ).strip()
+
     service_name_lower = service_label.lower()
 
     messages = " ".join(
@@ -140,7 +139,35 @@ def baseline_rca(
         default=0
     )
 
-    if (
+    # Case 1: No related logs available
+    if not logs:
+        reported_cause = str(
+            incident.root_cause or ""
+        ).strip()
+
+        if reported_cause:
+            root_cause = (
+                f"Incident-only assessment for {service_label}: "
+                f"{reported_cause}. No related logs were available "
+                "to verify this finding."
+            )
+        else:
+            root_cause = (
+                f"Incident reported for {service_label}, "
+                "but no related logs are available to identify "
+                "the exact root cause."
+            )
+
+        recommendation = (
+            f"Collect application logs for {service_label}, "
+            "check service health and dependencies, and "
+            "rerun RCA after logs become available."
+        )
+
+        confidence = 0.40
+
+    # Case 2: Database issue
+    elif (
         "database" in messages
         or "database" in services
         or "query timed out" in messages
@@ -159,6 +186,7 @@ def baseline_rca(
 
         confidence = 0.90
 
+    # Case 3: Payment service issue
     elif (
         "payment" in messages
         or "payment-service" in services
@@ -176,6 +204,7 @@ def baseline_rca(
 
         confidence = 0.86
 
+    # Case 4: Upstream or gateway issue
     elif (
         "upstream" in messages
         or any(
@@ -196,6 +225,7 @@ def baseline_rca(
 
         confidence = 0.84
 
+    # Case 5: High CPU usage
     elif maximum_cpu >= 90:
         root_cause = (
             f"Probable CPU saturation causing increased request latency for {service_label}."
@@ -208,6 +238,7 @@ def baseline_rca(
 
         confidence = 0.80
 
+    # Case 6: High memory usage
     elif maximum_memory >= 90:
         root_cause = (
             f"Probable memory pressure affecting application performance for {service_label}."
@@ -219,6 +250,7 @@ def baseline_rca(
 
         confidence = 0.80
 
+    # Case 7: General abnormal activity
     else:
         root_cause = (
             f"Abnormal latency and resource utilization were detected for {service_label}, "
@@ -291,28 +323,15 @@ def analyze_incident(
             incident_id
         )
 
+        # Do not create artificial logs.
         if not logs:
-            fallback_log = Log(
-                incident_id=incident.id,
-                service_name=incident.service_name,
-                severity=incident.severity,
-                status_code=500,
-                latency_ms=1200.0,
-                cpu_usage=85.0,
-                memory_usage=78.0,
-                message=(
-                    incident.root_cause
-                    or (
-                        f"Incident reported for "
-                        f"{incident.service_name}"
-                    )
-                )
+            logger.warning(
+                "No related logs found for incident %s. "
+                "Generating RCA using incident details only.",
+                incident_id
             )
-            db.add(fallback_log)
-            db.commit()
-            logs = [fallback_log]
 
-        # Always prepare a dependable fallback.
+        # Prepare rule-based analysis.
         baseline_analysis = baseline_rca(
             incident,
             logs
@@ -322,14 +341,14 @@ def analyze_incident(
         analysis_source = "rule-based"
         model_name = "rule-based-fallback"
 
-        if should_use_huggingface_rca():
+        # Use Hugging Face only when actual logs are available.
+        if logs and should_use_huggingface_rca():
 
             print("\n" + "=" * 80)
             print("HUGGING FACE RCA ENABLED")
             print("=" * 80)
 
             try:
-
                 log_context = build_log_context(
                     logs
                 )
@@ -412,15 +431,23 @@ def analyze_incident(
 
         else:
 
-            print(
-                "USE_HUGGINGFACE_RCA disabled"
-            )
+            if logs:
+                print(
+                    "USE_HUGGINGFACE_RCA disabled"
+                )
 
-            logger.info(
-                "Hugging Face RCA is disabled; "
-                "using rule-based analysis for incident %s.",
-                incident_id
-            )
+                logger.info(
+                    "Hugging Face RCA is disabled; "
+                    "using rule-based analysis for incident %s.",
+                    incident_id
+                )
+            else:
+                logger.info(
+                    "Hugging Face RCA skipped because "
+                    "incident %s has no related logs.",
+                    incident_id
+                )
+
         report = Report(
             incident_id=incident.id,
             alert=analysis["alert"],
@@ -432,8 +459,6 @@ def analyze_incident(
             confidence_score=(
                 analysis["confidence_score"]
             ),
-
-            # This was previously undefined.
             model_name=model_name
         )
 

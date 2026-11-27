@@ -1,3 +1,4 @@
+
 window.API_URL = window.API_URL || "http://127.0.0.1:8000";
 
 function normalizeAlertsResponse(payload) {
@@ -9,15 +10,33 @@ function normalizeAlertsResponse(payload) {
   return [];
 }
 
-async function loadAlerts() {
-  const container = document.querySelector(".alert-list") || document.getElementById("alertsContainer");
-  const notificationCount = document.getElementById("notificationCount");
-  if (!container) return;
+function updateNotificationBadge(count) {
+  const badge = document.getElementById("notificationCount");
+  if (!badge) return;
 
-  container.innerHTML = '<p class="loading-message">Loading alerts...</p>';
+  const previous = Number(badge.dataset.count || badge.textContent || 0);
+
+  badge.textContent = String(count);
+  badge.dataset.count = String(count);
+
+  if (count > previous) {
+    badge.classList.remove("pulse");
+    void badge.offsetWidth;
+    badge.classList.add("pulse");
+  }
+}
+
+async function loadAlerts() {
+  const container = document.querySelector(".alert-list") ||
+    document.getElementById("alertsContainer");
+
+  if (container) {
+    container.innerHTML = '<p class="loading-message">Loading alerts...</p>';
+  }
 
   try {
     const response = await fetch(`${window.API_URL}/alerts`);
+
     if (!response.ok) {
       throw new Error(`Alerts request failed with HTTP ${response.status}`);
     }
@@ -25,13 +44,15 @@ async function loadAlerts() {
     const payload = await response.json();
     const alerts = normalizeAlertsResponse(payload);
 
-    if (notificationCount) {
-      notificationCount.textContent = String(alerts.length);
-    }
+    updateNotificationBadge(alerts.length);
+
+    if (!container) return;
 
     container.innerHTML = "";
+
     if (!alerts.length) {
-      container.innerHTML = "<div class='alert-item alert-empty'><strong>No active alerts</strong><p>The monitoring system has not returned any alerts.</p></div>";
+      container.innerHTML =
+        "<div class='alert-item alert-empty'><strong>No active alerts</strong><p>The monitoring system has not returned any alerts.</p></div>";
       return;
     }
 
@@ -39,33 +60,65 @@ async function loadAlerts() {
       const item = document.createElement("div");
       item.className = "alert-item";
 
-      const severity = String(alert.severity || alert.level || "").toUpperCase();
+      const severity = String(
+        alert.severity || alert.level || ""
+      ).toUpperCase();
+
       const indicator = document.createElement("span");
-      indicator.className = "alert-indicator " + (severity === "CRITICAL" || severity === "HIGH" || severity === "ERROR"
-        ? "alert-red"
-        : severity.includes("WARN") || severity === "MEDIUM"
-          ? "alert-orange"
-          : "alert-green");
+
+      indicator.className =
+        "alert-indicator " +
+        (
+          severity === "CRITICAL" ||
+          severity === "HIGH" ||
+          severity === "ERROR"
+            ? "alert-red"
+            : severity.includes("WARN") || severity === "MEDIUM"
+              ? "alert-orange"
+              : "alert-green"
+        );
 
       const text = document.createElement("div");
+
       const title = document.createElement("strong");
-      title.textContent = alert.title || alert.alert || alert.name || alert.severity || "System Alert";
+      title.textContent =
+        alert.title ||
+        alert.alert ||
+        alert.name ||
+        alert.severity ||
+        "System Alert";
 
       const message = document.createElement("p");
-      message.textContent = alert.message || alert.description || alert.root_cause || alert.recommendation || "An alert was detected by the monitoring system.";
+      message.textContent =
+        alert.message ||
+        alert.description ||
+        alert.root_cause ||
+        alert.recommendation ||
+        "An alert was detected by the monitoring system.";
 
       text.append(title, message);
       item.append(indicator, text);
       container.appendChild(item);
     });
+
   } catch (error) {
     console.error("Alerts loading failed:", error);
-    if (notificationCount) {
-      notificationCount.textContent = "0";
+
+    const badge = document.getElementById("notificationCount");
+
+    if (badge) {
+      badge.textContent = "0";
+      badge.dataset.count = "0";
     }
-    container.innerHTML = "<div class='alert-item alert-error'><strong>Unable to load alerts</strong><p>" + (error.message || "The backend could not be reached.") + "</p></div>";
+
+    if (container) {
+      container.innerHTML =
+        "<div class='alert-item alert-error'><strong>Unable to load alerts</strong><p>The backend could not be reached.</p></div>";
+    }
   }
 }
 
-document.addEventListener("DOMContentLoaded", loadAlerts);
- 
+document.addEventListener("DOMContentLoaded", () => {
+  loadAlerts();
+  setInterval(loadAlerts, 30000);
+});

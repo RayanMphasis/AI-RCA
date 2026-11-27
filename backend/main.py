@@ -1,53 +1,54 @@
+
 import logging
-from services.app_logger import logger
+from dotenv import load_dotenv
+
 from fastapi import FastAPI, HTTPException, Query
-from services.rca_service import analyze_incident
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from database import Base, engine, init_db
-from db_models import Incident, Log, Report, Recommendation
+from database import SessionLocal, engine, init_db
+from db_models import Log, Report
+
+from services.app_logger import logger
+from services.rca_service import analyze_incident
 from services.report_service import (
     create_new_report,
     get_reports,
     get_report_by_incident
 )
+
 from models.request_model import (
     IncidentCreate,
     RecommendationCreate,
     ReportCreate
 )
+
 from services.anomaly_service import detect_anomalies
 from response_builder import success_response
-
 from services.analysis_service import get_analysis
 from services.alert_service import get_alert
+
 from services.incident_service import (
     create_new_incident,
     get_all_incidents,
     get_incident_history
 )
+
 from services.log_service import (
     create_new_log,
     get_logs,
     get_logs_by_incident
 )
+
 from services.recommendation_service import (
     create_new_recommendation,
     get_recommendations
 )
-from services.report_service import (
-    create_new_report,
-    get_reports
-)
+
 from services.summary_service import get_summary
-from fastapi import HTTPException
 
-from services.rca_service import (
-    analyze_incident
-)
 
-from dotenv import load_dotenv
+
 
 load_dotenv()
 
@@ -55,13 +56,8 @@ load_dotenv()
 # Logging configuration
 # -------------------------------------------------------------------
 
-logging.basicConfig(
-    filename="application.log",
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s"
-)
-
-logger = logging.getLogger(__name__)
+# Use the centralized application logger
+logger = logging.getLogger("AI-RCA")
 
 
 # -------------------------------------------------------------------
@@ -156,7 +152,7 @@ def system_status():
     return {
         "system": "running",
         "rca_engine": "active",
-        "database": "sqlite",
+        "database": engine.dialect.name,
         "log_monitoring": "active"
     }
 
@@ -417,42 +413,16 @@ def create_recommendation(
 # -------------------------------------------------------------------
 # Report endpoints
 # -------------------------------------------------------------------
-
-@app.get("/reports", tags=["Reports"])
+@app.get(
+    "/reports",
+    tags=["Reports"]
+)
 def reports():
     return success_response(
         {
             "reports": get_reports()
         }
     )
-
-@app.get(
-    "/incidents/{incident_id}/report",
-    tags=["RCA"]
-)
-def get_incident_report(
-    incident_id: int
-):
-    report = get_report_by_incident(
-        incident_id
-    )
-
-    if report is None:
-        raise HTTPException(
-            status_code=404,
-            detail=(
-                "No RCA report exists "
-                "for this incident"
-            )
-        )
-
-    return success_response(
-        {
-            "report": report
-        }
-    )
-
-
 @app.post(
     "/reports",
     status_code=201,
@@ -471,6 +441,81 @@ def create_report(
             "report": created_report
         }
     )
+
+
+@app.post(
+    "/reports/generate/{log_id}",
+    tags=["Reports"]
+)
+def generate_report_from_log(
+    log_id: int
+):
+    db = SessionLocal()
+
+    try:
+
+        log = db.get(Log, log_id)
+
+        if log is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Log {log_id} not found"
+            )
+
+        root_cause = (
+            f"Potential issue detected in {log.service_name}"
+        )
+
+        recommendation = (
+            f"Review logs, metrics, and dependencies related to {log.service_name}"
+        )
+
+        confidence_score = 0.80
+
+        if (
+            log.latency_ms is not None
+            and log.latency_ms > 1000
+        ):
+            root_cause = (
+                "High application latency detected"
+            )
+
+            recommendation = (
+                "Investigate slow database queries, service bottlenecks, and timeout settings."
+            )
+
+            confidence_score = 0.90
+
+        report = Report(
+            log_id=log.id,
+            incident_id=log.incident_id,
+            alert=log.message,
+            severity=log.severity,
+            root_cause=root_cause,
+            recommendation=recommendation,
+            confidence_score=confidence_score,
+            model_name="log-based-generator"
+        )
+
+        db.add(report)
+        db.commit()
+        db.refresh(report)
+
+        return success_response(
+            {
+                "message": "Report generated successfully",
+                "report_id": report.id,
+                "log_id": log_id
+            }
+        )
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
+    
 
 @app.post(
     "/anomalies/detect",
@@ -540,7 +585,7 @@ def dashboard():
             "status": {
                 "system": "running",
                 "rca_engine": "active",
-                "database": "sqlite",
+                "database": engine.dialect.name,
                 "log_monitoring": "active"
             },
             "alerts": get_alert(),

@@ -7,6 +7,8 @@ from db_models import Report
 def serialize_report(report):
     return {
         "id": report.id,
+        "log_id": report.log_id,
+
         "incident_id": report.incident_id,
         "alert": report.alert,
         "severity": report.severity,

@@ -21,30 +21,86 @@ function getLogs(payload) {
 // 1. Dashboard KPI cards
 async function loadDashboardSummary() {
     try {
-        const payload = await fetchAPI("/dashboard");
-        const data = payload.data || {};
-        const summary = data.summary || {};
-        const severity = data.severity || {};
+        const payload =
+            await fetchAPI("/dashboard");
 
-        document.getElementById("totalLogs").textContent =
-            summary.total_logs ?? 0;
+        const data =
+            payload.data || {};
 
-        document.getElementById("totalErrors").textContent =
-            (severity.critical || 0) + (severity.high || 0);
+        const summary =
+            data.summary || {};
 
-        document.getElementById("totalWarnings").textContent =
-            (severity.medium || 0) + (severity.low || 0);
+        const logs =
+            data.logs || [];
 
-        document.getElementById("totalFindings").textContent =
+        const warningCount =
+            logs.filter(
+                log =>
+                    ["WARNING", "HIGH"].includes(
+                        String(
+                            log.severity || ""
+                        ).toUpperCase()
+                    )
+            ).length;
+
+        const errorCount =
+            logs.filter(
+                log =>
+                    ["ERROR", "CRITICAL"].includes(
+                        String(
+                            log.severity || ""
+                        ).toUpperCase()
+                    )
+            ).length;
+
+        document.getElementById(
+            "totalLogs"
+        ).textContent =
+            summary.total_logs ??
+            logs.length ??
+            0;
+
+        document.getElementById(
+            "totalErrors"
+        ).textContent =
+            errorCount;
+
+        document.getElementById(
+            "totalWarnings"
+        ).textContent =
+            warningCount;
+
+        document.getElementById(
+            "totalFindings"
+        ).textContent =
             summary.total_reports ?? 0;
 
-        document.getElementById("lastUpdated").textContent =
-            "Last updated: " + new Date().toLocaleTimeString();
+        document.getElementById(
+            "lastUpdated"
+        ).textContent =
+            "Last updated: " +
+            new Date().toLocaleTimeString();
 
-        renderRCA(data.reports || []);
+        renderRCA(
+            data.reports || []
+        );
 
-    } catch (error) {
-        console.error("Dashboard summary error:", error);
+        console.log(
+            "Warnings:",
+            warningCount
+        );
+
+        console.log(
+            "Errors:",
+            errorCount
+        );
+
+    }
+    catch (error) {
+        console.error(
+            "Dashboard summary error:",
+            error
+        );
     }
 }
 
@@ -109,6 +165,9 @@ async function loadServiceDistribution() {
     try {
         const payload = await fetchAPI("/logs");
         const logs = getLogs(payload);
+
+console.log("Service Distribution Logs:", logs.length);
+console.log("Sample Log:", logs[0]);
 
         const counts = {};
 
@@ -343,21 +402,31 @@ function renderRCA(reports) {
 async function refreshDashboard() {
     const button = document.getElementById("refreshDashboard");
 
-    if (button) button.disabled = true;
+    if (button) {
+        button.disabled = true;
+    }
 
     try {
         await Promise.all([
-            loadDashboardSummary(),
-            loadLogTrend(),
-            loadServiceDistribution(),
-            loadSystemStatus(),
-            loadRecentLogs()
-        ]);
-    } finally {
-        if (button) button.disabled = false;
+    loadDashboardSummary(),
+    loadLogTrend(),
+    loadServiceDistribution(),
+    loadRecentLogs()
+]);
+        
+    }
+    catch (error) {
+        console.error(
+            "Dashboard refresh error:",
+            error
+        );
+    }
+    finally {
+        if (button) {
+            button.disabled = false;
+        }
     }
 }
-
 document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("refreshDashboard")
         ?.addEventListener("click", refreshDashboard);

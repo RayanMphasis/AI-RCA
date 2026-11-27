@@ -1,177 +1,219 @@
+
 import json
 import pymysql
 import time
 import random
+import os
 
+from pathlib import Path
+from dotenv import load_dotenv
+
+
+# --------------------------------------------------
+# PROJECT PATHS
+# --------------------------------------------------
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+BACKEND_DIR = PROJECT_DIR / "backend"
+
+JSON_FILE = Path(__file__).resolve().parent / "parsed_logs.json"
+
+
+# --------------------------------------------------
+# LOAD ENVIRONMENT VARIABLES
+# --------------------------------------------------
+
+load_dotenv(BACKEND_DIR / ".env")
+
+MYSQL_HOST = os.getenv("MYSQL_HOST", "localhost")
+MYSQL_PORT = int(os.getenv("MYSQL_PORT", "3306"))
+MYSQL_USER = os.getenv("MYSQL_USER")
+MYSQL_PASSWORD = os.getenv("MYSQL_PASSWORD")
+MYSQL_DATABASE = os.getenv("MYSQL_DATABASE", "ai_rca_v2")
+
+
+if not MYSQL_USER or MYSQL_PASSWORD is None:
+    raise RuntimeError(
+        "MySQL credentials are missing. "
+        "Please check backend/.env"
+    )
+
+
+# --------------------------------------------------
+# DATABASE CONNECTION
+# --------------------------------------------------
 
 connection = pymysql.connect(
-    host="localhost",
-    user="root",
-    password="root@39",
-    database="ai_rca_v2"
+    host=MYSQL_HOST,
+    port=MYSQL_PORT,
+    user=MYSQL_USER,
+    password=MYSQL_PASSWORD,
+    database=MYSQL_DATABASE,
+    charset="utf8mb4",
+    autocommit=False
 )
 
 cursor = connection.cursor()
 
-JSON_FILE = "parsed_logs.json"
-
 print("Log Loader Started...")
+print("Monitoring:", JSON_FILE)
+print("Checking for new logs every 5 minutes...")
 
 
-while True:
+# --------------------------------------------------
+# LOG INGESTION
+# --------------------------------------------------
 
-    try:
+try:
 
-        with open(
-            JSON_FILE,
-            "r",
-            encoding="utf-8"
-        ) as file:
+    while True:
 
-            for line in file:
+        try:
 
-                log = json.loads(line)
+            if not JSON_FILE.exists():
+                print("Parsed logs file not found:", JSON_FILE)
+                time.sleep(300)
+                continue
 
-                event = log.get(
-                    "event",
-                    {}
-                )
+            with open(
+                JSON_FILE,
+                "r",
+                encoding="utf-8"
+            ) as file:
 
-                message = (
-                    event.get(
-                        "original",
-                        ""
-                    )
-                    .strip()
-                )
+                for line in file:
 
-                if not message:
+                    if not line.strip():
+                        continue
 
-                    continue
+                    try:
+                        log = json.loads(line)
 
-                check_sql = """
-                SELECT COUNT(*)
-                FROM logs
-                WHERE message=%s
-                """
+                    except json.JSONDecodeError as error:
+                        print("Invalid JSON log:", error)
+                        continue
 
-                cursor.execute(
-                    check_sql,
-                    (
-                        message,
-                    )
-                )
+                    event = log.get("event", {})
 
-                exists = cursor.fetchone()[0]
-
-                if exists == 0:
-
-                    severity = "INFO"
-                    status_code = 200
-                    latency = random.randint(
-                        50,
-                        300
-                    )
-                    cpu_usage = random.randint(
-                        20,
-                        70
-                    )
-                    memory_usage = random.randint(
-                        20,
-                        70
+                    message = (
+                        event.get("original", "")
+                        .strip()
                     )
 
-                    log_text = message.upper()
+                    if not message:
+                        continue
 
-                    if "ERROR" in log_text:
-
-                        severity = "CRITICAL"
-                        status_code = 500
-
-                        latency = random.randint(
-                            3000,
-                            6000
-                        )
-
-                        cpu_usage = random.randint(
-                            85,
-                            100
-                        )
-
-                        memory_usage = random.randint(
-                            85,
-                            100
-                        )
-
-                    elif "WARNING" in log_text:
-
-                        severity = "HIGH"
-                        status_code = 429
-
-                        latency = random.randint(
-                            1000,
-                            3000
-                        )
-
-                        cpu_usage = random.randint(
-                            70,
-                            85
-                        )
-
-                        memory_usage = random.randint(
-                            70,
-                            85
-                        )
-
-                    insert_sql = """
-                    INSERT INTO logs
-                    (
-                        timestamp,
-                        service_name,
-                        severity,
-                        status_code,
-                        latency_ms,
-                        cpu_usage,
-                        memory_usage,
-                        message
-                    )
-                    VALUES
-                    (
-                        NOW(),
-                        %s,
-                        %s,
-                        %s,
-                        %s,
-                        %s,
-                        %s,
-                        %s
-                    )
+                    # Check whether the log already exists
+                    check_sql = """
+                    SELECT COUNT(*)
+                    FROM logs
+                    WHERE message = %s
                     """
 
                     cursor.execute(
-                        insert_sql,
+                        check_sql,
+                        (message,)
+                    )
+
+                    exists = cursor.fetchone()[0]
+
+                    if exists == 0:
+
+                        severity = "INFO"
+                        status_code = 200
+
+                        latency = random.randint(50, 300)
+                        cpu_usage = random.randint(20, 70)
+                        memory_usage = random.randint(20, 70)
+
+                        log_text = message.upper()
+
+                        if "ERROR" in log_text:
+
+                            severity = "CRITICAL"
+                            status_code = 500
+
+                            latency = random.randint(3000, 6000)
+                            cpu_usage = random.randint(85, 100)
+                            memory_usage = random.randint(85, 100)
+
+                        elif "WARNING" in log_text:
+
+                            severity = "WARNING"
+                            status_code = 429
+
+                            latency = random.randint(1000, 3000)
+                            cpu_usage = random.randint(70, 85)
+                            memory_usage = random.randint(70, 85)
+
+                        # Insert new log into MySQL
+                        insert_sql = """
+                        INSERT INTO logs
                         (
-                            "FastAPI",
+                            timestamp,
+                            service_name,
                             severity,
                             status_code,
-                            latency,
+                            latency_ms,
                             cpu_usage,
                             memory_usage,
                             message
                         )
-                    )
+                        VALUES
+                        (
+                            NOW(),
+                            %s,
+                            %s,
+                            %s,
+                            %s,
+                            %s,
+                            %s,
+                            %s
+                        )
+                        """
 
-                    print(
-                        f"Inserted [{severity}] : {message}"
-                    )
+                        cursor.execute(
+                            insert_sql,
+                            (
+                                "FastAPI",
+                                severity,
+                                status_code,
+                                latency,
+                                cpu_usage,
+                                memory_usage,
+                                message
+                            )
+                        )
 
-        connection.commit()
+                        print(
+                            f"Inserted [{severity}] : {message}"
+                        )
 
-    except Exception as error:
+            connection.commit()
 
-        print(
-            "Loader Error:",
-            error
-        )
+            print("Log ingestion check completed.")
 
-    time.sleep(5)
+        except Exception as error:
+
+            connection.rollback()
+
+            print(
+                "Loader Error:",
+                error
+            )
+
+        # Wait 5 minutes before the next check
+        time.sleep(300)
+
+
+except KeyboardInterrupt:
+
+    print("\nLog Loader Stopped.")
+
+
+finally:
+
+    cursor.close()
+    connection.close()
+
+    print("Database connection closed.")

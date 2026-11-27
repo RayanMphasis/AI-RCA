@@ -339,29 +339,94 @@ async function loadDashboardSummary() {
   const systemHealth = document.getElementById("systemHealthText");
 
   try {
-    const response = await fetch(`${window.API_URL}/dashboard`);
+    const response = await fetch(
+      `${window.API_URL}/dashboard`
+    );
+
     if (!response.ok) {
-      throw new Error(`Dashboard request failed: ${response.status}`);
+      throw new Error(
+        `Dashboard request failed: ${response.status}`
+      );
     }
 
     const payload = await response.json();
+
     const data = payload?.data || {};
     const summary = data.summary || {};
-    const severity = data.severity || {};
+    const logs = data.logs || [];
 
-    if (totalLogs) totalLogs.textContent = summary.total_logs ?? data.total_logs ?? 0;
-    if (totalErrors) totalErrors.textContent = (severity.critical ?? 0) + (severity.high ?? 0);
-    if (totalWarnings) totalWarnings.textContent = (severity.medium ?? 0) + (severity.low ?? 0);
-    if (totalFindings) totalFindings.textContent = summary.total_reports ?? data.total_reports ?? 0;
-    if (lastUpdated) lastUpdated.textContent = "Dashboard Updated Successfully";
-    if (systemHealth) systemHealth.textContent = data.status?.system === "running" ? "System healthy" : "System running";
-  } catch (error) {
-    console.error("Dashboard summary failed to load", error);
-    if (lastUpdated) lastUpdated.textContent = "Failed to load dashboard data";
-    if (systemHealth) systemHealth.textContent = "System status unavailable";
+    const warningCount = logs.filter(
+  (log) =>
+    ["WARNING", "HIGH"].includes(
+      String(
+        log.severity || ""
+      ).toUpperCase()
+    )
+).length;
+    console.log("Warning Count:", warningCount);
+    console.log("Error Count:", errorCount);
+    const errorCount = logs.filter(
+      (log) =>
+        ["ERROR", "CRITICAL"].includes(
+          String(
+            log.severity || ""
+          ).toUpperCase()
+        )
+    ).length;
+
+    if (totalLogs) {
+      totalLogs.textContent =
+        summary.total_logs ??
+        logs.length ??
+        0;
+    }
+
+    if (totalErrors) {
+      totalErrors.textContent =
+        errorCount;
+    }
+
+    if (totalWarnings) {
+      totalWarnings.textContent =
+        warningCount;
+    }
+
+    if (totalFindings) {
+      totalFindings.textContent =
+        summary.total_reports ??
+        data.total_reports ??
+        0;
+    }
+
+    if (lastUpdated) {
+      lastUpdated.textContent =
+        `Last updated: ${new Date().toLocaleTimeString()}`;
+    }
+
+    if (systemHealth) {
+      systemHealth.textContent =
+        data.status?.system === "running"
+          ? "System Healthy"
+          : "System Running";
+    }
+  }
+  catch (error) {
+    console.error(
+      "Dashboard summary failed to load",
+      error
+    );
+
+    if (lastUpdated) {
+      lastUpdated.textContent =
+        "Failed to load dashboard data";
+    }
+
+    if (systemHealth) {
+      systemHealth.textContent =
+        "System status unavailable";
+    }
   }
 }
-
 
 document.addEventListener(
   "DOMContentLoaded",
