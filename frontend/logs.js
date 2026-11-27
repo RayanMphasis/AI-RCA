@@ -79,7 +79,7 @@ function renderLogs(logs) {
 
   if (!logs.length) {
     table.replaceChildren();
-    table.innerHTML = '<tr><td colspan="4">No logs found</td></tr>';
+    table.innerHTML = '<tr><td colspan="5">No logs found</td></tr>';
     if (countNode) countNode.innerText = "0 logs found";
     return;
   }
@@ -90,8 +90,9 @@ function renderLogs(logs) {
     const level = log.level ?? log.severity ?? log.log_level ?? "-";
     const service = log.service ?? log.service_name ?? log.log_source ?? "-";
     const message = log.message ?? log.log_message ?? "-";
+    const logId = log.id ?? log.log_id ?? log.logId ?? "-";
 
-    [timestamp, level, service, message].forEach((value) => {
+    [logId, timestamp, level, service, message].forEach((value) => {
       const cell = document.createElement("td");
       cell.textContent = String(value ?? "-");
       row.appendChild(cell);
@@ -178,7 +179,7 @@ async function loadLogs() {
     }
   } catch (error) {
     console.error("Logs failed to load", error);
-    table.innerHTML = '<tr><td colspan="4">Failed to load logs</td></tr>';
+    table.innerHTML = '<tr><td colspan="5">Failed to load logs</td></tr>';
     if (countNode) countNode.innerText = "Unable to load logs";
   }
 }

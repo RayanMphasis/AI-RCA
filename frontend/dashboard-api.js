@@ -330,43 +330,72 @@ function renderAlertsError(
   container.appendChild(errorItem);
 }
 
-async function loadDashboardSummary() {
-  const lastUpdated = document.getElementById("lastUpdated");
-  const totalLogs = document.getElementById("totalLogs");
-  const totalErrors = document.getElementById("totalErrors");
-  const totalWarnings = document.getElementById("totalWarnings");
-  const totalFindings = document.getElementById("totalFindings");
-  const systemHealth = document.getElementById("systemHealthText");
-
+async function loadRCAPanel() {
   try {
     const response = await fetch(`${window.API_URL}/dashboard`);
-    if (!response.ok) {
-      throw new Error(`Dashboard request failed: ${response.status}`);
-    }
-
+    if (!response.ok) throw new Error(`Dashboard request failed: ${response.status}`);
     const payload = await response.json();
     const data = payload?.data || {};
-    const summary = data.summary || {};
-    const severity = data.severity || {};
+    const reports = Array.isArray(data.reports) ? data.reports : [];
+    const recommendations = Array.isArray(data.recommendations) ? data.recommendations : [];
+    const latest = reports.length ? reports[reports.length - 1] : null;
 
-    if (totalLogs) totalLogs.textContent = summary.total_logs ?? data.total_logs ?? 0;
-    if (totalErrors) totalErrors.textContent = (severity.critical ?? 0) + (severity.high ?? 0);
-    if (totalWarnings) totalWarnings.textContent = (severity.medium ?? 0) + (severity.low ?? 0);
-    if (totalFindings) totalFindings.textContent = summary.total_reports ?? data.total_reports ?? 0;
-    if (lastUpdated) lastUpdated.textContent = "Dashboard Updated Successfully";
-    if (systemHealth) systemHealth.textContent = data.status?.system === "running" ? "System healthy" : "System running";
+    const rootCauseEl = document.getElementById("dashboardRootCause");
+    const confidenceEl = document.getElementById("dashboardConfidence");
+    const fillEl = document.getElementById("dashboardConfidenceFill");
+    const modelEl = document.getElementById("dashboardModelName");
+    const recEl = document.getElementById("dashboardRecommendation");
+
+    if (latest) {
+      if (rootCauseEl) rootCauseEl.textContent = latest.root_cause || latest.rootCause || "No RCA report loaded.";
+      const conf = latest.confidence_score != null ? Number(latest.confidence_score) * 100 : 0;
+      if (confidenceEl) confidenceEl.textContent = `${conf.toFixed(0)}%`;
+      if (fillEl) fillEl.style.width = `${conf}%`;
+      if (modelEl) modelEl.textContent = latest.model_name || latest.model || "Model not recorded";
+    }
+    if (recommendations.length && recEl) {
+      recEl.textContent = recommendations[recommendations.length - 1].recommendation || recommendations[recommendations.length - 1].message || recEl.textContent;
+    }
   } catch (error) {
-    console.error("Dashboard summary failed to load", error);
-    if (lastUpdated) lastUpdated.textContent = "Failed to load dashboard data";
-    if (systemHealth) systemHealth.textContent = "System status unavailable";
+    console.error("RCA panel load failed", error);
   }
 }
 
+async function loadIncidentSelector() {
+  const selector = document.getElementById("incidentSelector");
+  if (!selector) return;
+  try {
+    const response = await fetch(`${window.API_URL}/incidents`);
+    if (!response.ok) throw new Error(`Incidents request failed: ${response.status}`);
+    const payload = await response.json();
+    const data = payload?.data || {};
+    const incidents = Array.isArray(data.incidents) ? data.incidents : (Array.isArray(data) ? data : []);
+    if (!incidents.length) {
+      ["Payment Service", "User Service", "Order Service", "Notification Service", "Inventory Service", "API Gateway"].forEach((name, i) => {
+        const opt = document.createElement("option");
+        opt.value = i + 1;
+        opt.textContent = name;
+        selector.appendChild(opt);
+      });
+      return;
+    }
+    incidents.forEach((inc) => {
+      const opt = document.createElement("option");
+      opt.value = inc.id ?? inc.incident_id ?? "";
+      opt.textContent = inc.title || inc.name || `Incident ${inc.id ?? inc.incident_id ?? ""}`;
+      selector.appendChild(opt);
+    });
+  } catch (error) {
+    console.error("Incident selector load failed", error);
+  }
+}
 
 document.addEventListener(
   "DOMContentLoaded",
   () => {
     loadDashboardSummary();
     loadAlerts();
+    loadRCAPanel();
+    loadIncidentSelector();
   }
 );

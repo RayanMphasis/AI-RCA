@@ -9,12 +9,29 @@ function normalizeAlertsResponse(payload) {
   return [];
 }
 
+function updateNotificationBadge(count) {
+  const badge = document.getElementById("notificationCount");
+  if (!badge) return;
+
+  const previous = Number(badge.dataset.count || badge.textContent || 0);
+
+  badge.textContent = String(count);
+  badge.dataset.count = String(count);
+
+  if (count > previous) {
+    badge.classList.remove("pulse");
+    void badge.offsetWidth;
+    badge.classList.add("pulse");
+  }
+}
+
 async function loadAlerts() {
   const container = document.querySelector(".alert-list") || document.getElementById("alertsContainer");
   const notificationCount = document.getElementById("notificationCount");
-  if (!container) return;
 
-  container.innerHTML = '<p class="loading-message">Loading alerts...</p>';
+  if (container) {
+    container.innerHTML = '<p class="loading-message">Loading alerts...</p>';
+  }
 
   try {
     const response = await fetch(`${window.API_URL}/alerts`);
@@ -25,9 +42,9 @@ async function loadAlerts() {
     const payload = await response.json();
     const alerts = normalizeAlertsResponse(payload);
 
-    if (notificationCount) {
-      notificationCount.textContent = String(alerts.length);
-    }
+    updateNotificationBadge(alerts.length);
+
+    if (!container) return;
 
     container.innerHTML = "";
     if (!alerts.length) {
@@ -62,10 +79,16 @@ async function loadAlerts() {
     console.error("Alerts loading failed:", error);
     if (notificationCount) {
       notificationCount.textContent = "0";
+      notificationCount.dataset.count = "0";
     }
-    container.innerHTML = "<div class='alert-item alert-error'><strong>Unable to load alerts</strong><p>" + (error.message || "The backend could not be reached.") + "</p></div>";
+    if (container) {
+      container.innerHTML = "<div class='alert-item alert-error'><strong>Unable to load alerts</strong><p>" + (error.message || "The backend could not be reached.") + "</p></div>";
+    }
   }
 }
 
-document.addEventListener("DOMContentLoaded", loadAlerts);
+document.addEventListener("DOMContentLoaded", () => {
+  loadAlerts();
+  setInterval(loadAlerts, 30000);
+});
  

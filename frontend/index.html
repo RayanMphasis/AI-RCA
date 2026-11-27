@@ -22,11 +22,8 @@
 
   <link
     rel="stylesheet"
-    href="node_modules/@fortawesome/fontawesome-free/css/all.min.css"
-    rel="stylesheet"
-    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet"
-href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+  >
 </head>
 
 <body>
@@ -82,22 +79,6 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
         </a>
 
         <a
-          href="service.html"
-          class="nav-link"
-        >
-          <i class="fa-solid fa-server"></i>
-          <span>Services</span>
-        </a>
-
-        <a
-          href="#alerts"
-          class="nav-link"
-        >
-          <i class="fa-regular fa-bell"></i>
-          <span>Alerts</span>
-        </a>
-
-        <a
           href="reports.html"
           class="nav-link"
         >
@@ -147,28 +128,13 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
         </div>
 
         <div class="header-actions">
-          <div class="health-badge">
+          <!-- <div class="health-badge">
             <span class="health-dot"></span>
 
             <span id="systemHealthText">
               Loading system status...
             </span>
-          </div>
-
-          <a
-            class="icon-button"
-            href="#alerts"
-            aria-label="View notifications"
-          >
-            <i class="fa-regular fa-bell"></i>
-
-            <span
-              id="notificationCount"
-              class="notification-count"
-            >
-              0
-            </span>
-          </a>
+          </div> -->
 
           <div class="profile">
             <div class="avatar">
@@ -191,14 +157,6 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
             Waiting for dashboard data...
           </p>
         </div>
-
-        <button
-          id="refreshDashboard"
-          type="button"
-        >
-          <i class="fa-solid fa-rotate"></i>
-          Refresh
-        </button>
       </section>
 
       <!-- KPI cards -->
@@ -393,33 +351,6 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
           </div>
         </article>
 
-        <!-- Service status -->
-        <article class="panel status-panel">
-          <div class="panel-header">
-            <div class="panel-title">
-              <span class="panel-icon status-icon">
-                <i class="fa-solid fa-heart-pulse"></i>
-              </span>
-
-              <div>
-                <h3>System Status</h3>
-                <p>Live service health overview</p>
-              </div>
-            </div>
-
-            <a href="service.html">
-              View
-            </a>
-          </div>
-
-          <div
-            id="serviceStatusList"
-            class="service-status-list"
-          >
-            <p>Loading service health...</p>
-          </div>
-        </article>
-
         <!-- RCA panel -->
         <article class="panel rca-analysis-panel">
           <div class="panel-header">
@@ -463,12 +394,15 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
               </p>
             </div>
 
-            <span
-              id="incidentIdentifier"
-              class="incident-id"
+            <select
+              id="incidentSelector"
+              class="incident-selector"
+              aria-label="Select incident"
             >
-              No incident selected
-            </span>
+              <option value="">
+                No incident selected
+              </option>
+            </select>
           </div>
 
           <div class="rca-content-grid">
@@ -572,8 +506,12 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
               </div>
             </div>
 
-            <a href="logs.html">
+            <a
+              class="view-all-btn"
+              href="logs.html"
+            >
               View All
+              <i class="fa-solid fa-arrow-right"></i>
             </a>
           </div>
 
@@ -599,8 +537,12 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
               </div>
             </div>
 
-            <a href="reports.html">
+            <a
+              class="view-all-btn"
+              href="reports.html"
+            >
               View All
+              <i class="fa-solid fa-arrow-right"></i>
             </a>
           </div>
 

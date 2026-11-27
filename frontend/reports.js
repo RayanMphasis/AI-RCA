@@ -45,19 +45,18 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     try {
-      const response = await fetch(
-        `${window.API_URL}/reports/${encodeURIComponent(logIdInput)}`
-      );
-      if (!response.ok) {
-        throw new Error("Unable to generate the report.");
-      }
-      const reportData = await response.json();
-      renderGeneratedReport(reportData);
-      alert("Report generated successfully.");
-    } catch (error) {
-      console.error("Report generation failed", error);
-      alert("Failed to generate report.");
-    }
+const response = await fetch(
+         `${window.API_URL}/incidents/${encodeURIComponent(logIdInput)}/report`
+       );
+       if (!response.ok) {
+         throw new Error("Unable to generate the report.");
+       }
+        const payload = await response.json();
+        const reportData = payload?.data?.report || payload?.data || payload;
+        renderGeneratedReport(reportData);
+     } catch (error) {
+       console.error("Report generation failed", error);
+     }
   });
 });
 
@@ -89,8 +88,24 @@ function renderGeneratedReport(report) {
     <div class="report-card generated">
       <h3>${report.name || report.title || "Generated Report"}</h3>
       <div class="report-fields">${rows}</div>
+      <div class="report-chart">
+        <canvas id="reportConfidenceChart" height="120"></canvas>
+      </div>
       <button type="button" class="download-btn" onclick="window.print()">Print Report</button>
     </div>
   `;
   container.scrollIntoView({ behavior: "smooth" });
+
+  const ctx = document.getElementById("reportConfidenceChart");
+  if (ctx && typeof Chart !== "undefined") {
+    const conf = report.confidence_score != null ? Number(report.confidence_score) * 100 : 0;
+    new Chart(ctx, {
+      type: "doughnut",
+      data: {
+        labels: ["Confidence", "Remaining"],
+        datasets: [{ data: [conf, 100 - conf], backgroundColor: ["#4f46e5", "#e5eaf2"] }]
+      },
+      options: { responsive: true, plugins: { legend: { position: "bottom" } } }
+    });
+  }
 }
