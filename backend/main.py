@@ -323,7 +323,7 @@ def severity_summary():
 # -------------------------------------------------------------------
 
 @app.get("/logs", tags=["Logs"])
-def read_logs(limit: int | None = Query(None, ge=1, le=500)):
+def read_logs(limit: int | None = Query(None, ge=1, le=10000)):
 
     logger.info(
         "Logs API called"
