@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 MODEL_NAME = "Qwen/Qwen2.5-1.5B-Instruct"
 MAX_INPUT_TOKENS = 512
-MAX_OUTPUT_TOKENS = 200
+MAX_OUTPUT_TOKENS = 220
 
 
 
@@ -53,12 +53,11 @@ EVIDENCE_PRIORITY = {
     "redis_failure": 85,
     "failed_health_check": 80,
     "circuit_breaker": 70,
-    "request_timeout": 40
+    "processing_backlog": 60,
+    "throughput_degradation": 50,
+    "request_timeout": 40,
+    "network_failure": 75,
 }
-
-
-
-
 
 
 def get_primary_signal(evidence):
@@ -355,11 +354,17 @@ Rules:
 - Do not mention service names.
 - Do not introduce systems not present in evidence.
 
+Do not use evidence labels such as:
+- request_timeout
+- redis_failure
+- network_failure
+- processing_backlog
+- throughput_degradation
+
+Describe the actual technical failure in plain English.
+
 Root Cause:
 """.strip()
-
-
-
 
 def build_recommendation_prompt(
     incident,
@@ -369,18 +374,17 @@ def build_recommendation_prompt(
     return f"""
 You are a Senior Site Reliability Engineer performing a production incident review.
 
-Provide the SINGLE most effective remediation that would prevent recurrence.
+Provide a detailed step-by-step remediation plan to resolve the identified issue and prevent recurrence.
 
 Rules:
-- Return exactly ONE sentence.
+- Base recommendations ONLY on evidence present in the root cause and logs.
 - Be specific and technically actionable.
-- Base your recommendation ONLY on evidence present in the root cause and logs.
-- Recommend the corrective action most closely related to the identified failure.
-- Focus on prevention, not immediate recovery.
-- Do not repeat the root cause.
+- Focus on permanent remediation rather than temporary recovery.
 - Do not repeat the incident description.
-- Do not mention service names.
 - Do not explain your reasoning.
+- Do not invent technologies, services, or failure modes not present in the logs.
+- Include validation steps to confirm the fix.
+- Include prevention steps to reduce future recurrence.
 
 Do not recommend:
 - restarting services
@@ -390,32 +394,74 @@ Do not recommend:
 unless restart is the only corrective action available.
 
 CRITICAL:
-- Do not introduce technologies, systems, or failure modes that are not present in the logs.
 - Do not recommend connection pool tuning unless a connection pool issue is explicitly mentioned.
 - Do not recommend circuit breakers unless upstream failures or circuit breakers are explicitly mentioned.
 - Do not recommend retries unless retries are explicitly relevant.
 - Do not recommend caching solutions unless cache-related failures are explicitly mentioned.
 - Do not recommend Kubernetes actions unless Kubernetes-related failures are explicitly mentioned.
 
-Examples:
+Do not use evidence labels such as:
+- request_timeout
+- redis_failure
+- memory_exhaustion
+- connection_pool_exhaustion
 
-Root Cause:
-Unhandled application exception during request processing.
+Describe the actual technical failure in plain English.
 
-Recommendation:
-Implement structured exception handling, improve error logging, and add automated tests covering the failing execution path.
+CRITICAL:
 
-Root Cause:
-Database connection pool exhaustion caused request timeouts.
+Your first output line must be exactly:
 
-Recommendation:
-Increase connection pool capacity, identify leaked connections, and monitor pool utilization thresholds.
+Root Cause Summary:
 
-Root Cause:
-JVM heap exhaustion caused process termination.
+Any response beginning with:
+- logs
+- percentages
+- metrics
+- status codes
+- message=
+- raw log text
 
-Recommendation:
-Increase JVM heap allocation, implement heap utilization monitoring, and investigate memory leaks to prevent future memory exhaustion.
+is invalid.
+
+Do not repeat logs.
+Do not quote log messages.
+Do not include percentages, metrics, error lines, or raw log text.
+
+Do not include:
+- latency values
+- CPU values
+- memory values
+- status codes
+- raw log messages
+- metric values
+
+Begin directly with:
+Root Cause Summary:
+or
+Resolution Steps:
+
+
+Output Format:
+
+Root Cause Summary:
+<1-2 sentence summary>
+
+Resolution Steps:
+1. ...
+2. ...
+3. ...
+4. ...
+
+Validation:
+- ...
+- ...
+- ...
+
+Prevention:
+- ...
+- ...
+- ...
 
 Root Cause:
 {root_cause}
@@ -423,8 +469,30 @@ Root Cause:
 Logs:
 {log_context}
 
+Return ONLY the following format:
+
+Root Cause Summary:
+<summary>
+
+Resolution Steps:
+1. ...
+2. ...
+3. ...
+
+Validation:
+- ...
+- ...
+
+Prevention:
+- ...
+- ...
+
+Do not return any text before "Root Cause Summary:".
+
 Recommendation:
 """.strip()
+
+
 
 def clean_generated_text(text):
     """
@@ -502,6 +570,29 @@ def extract_evidence(log_context):
     
     if "active connections exceeded" in text:
         evidence.append("connection_pool_exhaustion")
+    if "network" in text:
+        evidence.append("network_failure")
+    
+    if "connection refused" in text:
+        evidence.append("network_failure")
+    
+    if "host unreachable" in text:
+        evidence.append("network_failure")
+    
+    if "dns resolution failed" in text:
+        evidence.append("network_failure")
+
+    if "queue depth" in text:
+        evidence.append("processing_backlog")
+    
+    if "worker backlog" in text:
+        evidence.append("processing_backlog")
+    
+    if "throughput dropped" in text:
+        evidence.append("throughput_degradation")
+    
+    if "processing delay" in text:
+        evidence.append("processing_backlog")
 
     return sorted(set(evidence))
 
@@ -523,7 +614,10 @@ def calculate_confidence_score(
         "database_timeout": 0.10,
         "request_timeout": 0.05,
         "application_exception": 0.05,
-        "process_termination": 0.05
+        "process_termination": 0.05,
+        "network_failure": 0.15,
+        "processing_backlog": 0.15,
+        "throughput_degradation": 0.10
     }
 
     for signal in evidence:
@@ -623,8 +717,19 @@ def validate_primary_signal_alignment(
         "crash_loop": [
             "crashloop",
             "liveness"
+        ],
+        "network_failure": [
+            "network",
+            "dns",
+            "connectivity",
+            "connection"
+        ],
+        "processing_backlog": [
+            "queue",
+            "backlog",
+            "throughput"
         ]
-    }
+        }
 
     keywords = signal_keywords.get(
         primary,
@@ -662,6 +767,12 @@ def classify_root_cause(evidence):
 
     if "application_exception" in evidence_set:
         return "APPLICATION"
+
+    if "network_failure" in evidence_set:
+        return "NETWORK"
+    
+    if "processing_backlog" in evidence_set:
+        return "PERFORMANCE"
 
     return "UNKNOWN"
 
@@ -717,6 +828,20 @@ def validate_generated_result(
     normalized_recommendation = (
         recommendation.strip().lower()
     )
+    hallucination_phrases = [
+        "minutes during",
+        "hours during",
+        "days during",
+        "server was down",
+        "traffic spike",
+        "user activity",
+        "surge in traffic"
+        ]
+    for phrase in hallucination_phrases:
+        if phrase in normalized_recommendation:
+            raise ValueError(
+                f"Hallucinated recommendation content: {phrase}"
+                )
 
     if not normalized_cause:
         raise ValueError(
@@ -800,85 +925,6 @@ def should_use_huggingface_rca():
         "yes",
         "on"
     }
-
-def validate_primary_signal_alignment(
-    root_cause,
-    evidence
-):
-    primary = get_primary_signal(
-        evidence
-    )
-
-    root = root_cause.lower()
-
-    signal_keywords = {
-        "memory_exhaustion": [
-            "memory",
-            "heap",
-            "outofmemory"
-        ],
-
-        "connection_pool_exhaustion": [
-            "connection pool"
-        ],
-
-        "redis_failure": [
-            "redis"
-        ],
-
-        "application_exception": [
-            "exception"
-        ],
-
-        "crash_loop": [
-            "crashloop",
-            "liveness"
-        ]
-    }
-
-    keywords = signal_keywords.get(
-        primary,
-        []
-    )
-
-    if keywords and not any(
-        keyword in root
-        for keyword in keywords
-    ):
-        raise ValueError(
-            f"Root cause does not align with primary evidence: {primary}"
-        )
-
-
-def classify_root_cause(
-    evidence
-):
-    evidence_set = set(evidence)
-
-    if "memory_exhaustion" in evidence_set:
-        return "MEMORY"
-
-    if "connection_pool_exhaustion" in evidence_set:
-        return "DATABASE"
-
-    if "redis_failure" in evidence_set:
-        return "CACHE"
-
-    if (
-        "crash_loop" in evidence_set
-        or "failed_health_check" in evidence_set
-    ):
-        return "KUBERNETES"
-
-    if "circuit_breaker" in evidence_set:
-        return "DEPENDENCY"
-
-    if "application_exception" in evidence_set:
-        return "APPLICATION"
-
-    return "UNKNOWN"
-
-
 def generate_huggingface_rca(
     incident,
     log_context
@@ -891,19 +937,20 @@ def generate_huggingface_rca(
     evidence = extract_evidence(
         log_context
     )
+
     canonical_result = get_canonical_rca(
-    evidence
+        evidence
     )
-    
+
     if canonical_result:
         print(
-        "CANONICAL RCA SELECTED"
+            "CANONICAL RCA SELECTED"
         )
-        
+
         return {
-        **canonical_result,
-        "model_name":
-        "canonical-rule-engine"
+            **canonical_result,
+            "model_name":
+            "canonical-rule-engine"
         }
 
     primary_signal = get_primary_signal(
@@ -992,12 +1039,10 @@ Root Cause:
     #
     # RECOMMENDATION
     #
-    recommendation_prompt = (
-        build_recommendation_prompt(
-            incident,
-            log_context,
-            root_cause
-        )
+    recommendation_prompt = build_recommendation_prompt(
+        incident,
+        log_context,
+        root_cause
     )
 
     recommendation = generate_text(
@@ -1007,6 +1052,25 @@ Root Cause:
     recommendation = clean_generated_text(
         recommendation
     )
+
+    import re
+
+    recommendation = re.sub(
+        r"^.*?(Root Cause Summary:|Resolution Steps:)",
+        lambda m: m.group(1),
+        recommendation,
+        flags=re.IGNORECASE
+    )
+
+    for marker in [
+        "Root Cause Summary:",
+        "Resolution Steps:"
+    ]:
+        if marker in recommendation:
+            recommendation = recommendation[
+                recommendation.find(marker):
+            ]
+            break
 
     try:
 
@@ -1020,9 +1084,7 @@ Root Cause:
         retry_used = True
 
         print("\n" + "=" * 70)
-        print(
-            "RETRYING RECOMMENDATION"
-        )
+        print("RETRYING RECOMMENDATION")
         print("=" * 70)
         print(str(exc))
 
@@ -1039,7 +1101,29 @@ Supporting Evidence:
 Logs:
 {log_context}
 
-Generate exactly ONE preventive recommendation.
+
+Generate ONLY the following format.
+
+Resolution Steps:
+1. ...
+2. ...
+3. ...
+
+Validation:
+- ...
+- ...
+
+Prevention:
+- ...
+- ...
+
+Rules:
+- Use only evidence provided.
+- Do not invent facts.
+- Do not invent outage durations.
+- Do not mention traffic spikes.
+- Do not mention connection pools unless evidence contains them.
+- Do not return any text outside this format.
 
 The recommendation must directly address the primary evidence.
 
@@ -1055,53 +1139,69 @@ Recommendation:
             recommendation_retry_prompt
         )
 
+        print("\nRETRY RECOMMENDATION OUTPUT")
+        print("=" * 70)
+        print(recommendation)
+        print("=" * 70)
+
         recommendation = clean_generated_text(
             recommendation
         )
+
+        recommendation = re.sub(
+            r"^.*?(Root Cause Summary:|Resolution Steps:)",
+            lambda m: m.group(1),
+            recommendation,
+            flags=re.IGNORECASE
+        )
+
+        for marker in [
+            "Root Cause Summary:",
+            "Resolution Steps:"
+        ]:
+            if marker in recommendation:
+                recommendation = recommendation[
+                    recommendation.find(marker):
+                ]
+                break
 
         validate_recommendation_against_evidence(
             recommendation,
             evidence
         )
+    required_sections = [
+    "Resolution Steps:",
+    "Validation:",
+    "Prevention:"
+    ]
+    for section in required_sections:
+        if section not in recommendation:
+            raise ValueError(
+                f"Missing section: {section}"
+                )
 
-    #
-    # FINAL VALIDATION
-    #
     validate_generated_result(
         root_cause,
         recommendation,
         log_context
     )
 
-    #
-    # CONFIDENCE
-    #
-    confidence_score = (
-        calculate_confidence_score(
-            evidence,
-            root_cause
-        )
+    confidence_score = calculate_confidence_score(
+        evidence,
+        root_cause
     )
 
-    confidence_score = (
-        apply_confidence_penalties(
-            confidence_score,
-            root_cause,
-            evidence,
-            retry_used
-        )
+    confidence_score = apply_confidence_penalties(
+        confidence_score,
+        root_cause,
+        evidence,
+        retry_used
     )
-
 
     category = classify_root_cause(
-    evidence
+        evidence
     )
 
-
-
-    #
-    # DEBUG
-    #
     print("\n" + "=" * 70)
     print("PRIMARY SIGNAL")
     print("=" * 70)
@@ -1117,16 +1217,14 @@ Recommendation:
 
     print("\nCONFIDENCE SCORE")
     print("=" * 70)
-    print(
-        f"{confidence_score:.2f}"
-    )
+    print(f"{confidence_score:.2f}")
 
     print("=" * 70 + "\n")
 
     return {
-    "category": category,
-    "root_cause": root_cause,
-    "recommendation": recommendation,
-    "confidence_score": confidence_score,
-    "model_name": MODEL_NAME
+        "category": category,
+        "root_cause": root_cause,
+        "recommendation": recommendation,
+        "confidence_score": confidence_score,
+        "model_name": MODEL_NAME
     }
