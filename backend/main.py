@@ -2,7 +2,6 @@ import logging
 from datetime import datetime
 from dotenv import load_dotenv
 from sqlalchemy import text
-from rapidfuzz import fuzz
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,7 +11,7 @@ from database import SessionLocal, engine, init_db
 from db_models import Alert, Log, Report
 
 from services.app_logger import logger
-from services.rca_service import analyze_incident
+from services.rca_service import analyze_incident, analyze_latest_error_log
 from services.report_service import (
     create_new_report,
     get_reports,
@@ -908,124 +907,18 @@ def log_frequency():
 
 @app.get("/logs/latest-error")
 def get_latest_error_log():
+    """Latest ERROR/CRITICAL log with its RCA.
 
-    db = SessionLocal()
-
+    Checks past reports first (same evidence signature) for a fast answer;
+    otherwise runs a fresh RCA and saves it so it becomes history.
+    """
     try:
+        result = analyze_latest_error_log()
+    except Exception as error:
+        logger.exception("Latest error RCA failed")
+        raise HTTPException(status_code=500, detail=str(error))
 
-        latest_log = db.execute(text("""
-            SELECT
-                id,
-                severity,
-                service_name,
-                message,
-                timestamp
-            FROM logs
-            WHERE severity IN ('ERROR', 'CRITICAL')
-            ORDER BY timestamp DESC
-            LIMIT 1
-        """)).fetchone()
+    if result is None:
+        return {"message": "No ERROR or CRITICAL logs found"}
 
-        if not latest_log:
-            return {
-                "message": "No ERROR or CRITICAL logs found"
-            }
-
-        message = str(latest_log.message).lower()
-        reports = db.execute(text("""
-            SELECT
-                root_cause,
-                recommendation
-            FROM reports
-        """)).fetchall()
-
-        best_match = None
-        best_score = 0
-
-        for report in reports:
-
-            report_text = str(report.root_cause).lower()
-
-            score = fuzz.ratio(
-                message,
-                report_text
-            )
-
-            if score > best_score:
-
-                best_score = score
-                best_match = report
-                print("BEST SCORE =", best_score)
-            if best_match and best_score >= 50:
-            
-
-                return {
-
-                    "id": latest_log.id,
-
-                    "severity": latest_log.severity,
-
-                    "service_name": latest_log.service_name,
-
-                    "message": latest_log.message,
-
-                    "timestamp": str(latest_log.timestamp),
-
-                    "root_cause": best_match.root_cause,
-
-                    "recommendation": best_match.recommendation,
-
-                    "similarity_score": best_score,
-
-                    "source": "HISTORY"
-
-                }
-
-
-        root_cause = "Unknown issue detected"
-
-        recommendation = "Review application logs"
-
-        if "timeout" in message:
-
-            root_cause = (
-                "Payment service connection timeout detected"
-            )
-
-            recommendation = (
-                "Verify payment service health, "
-                "network connectivity, API endpoint "
-                "availability and timeout configuration"
-            )
-
-        elif "database" in message:
-
-            root_cause = (
-                "Database connectivity issue detected"
-            )
-
-            recommendation = (
-                "Check database availability and "
-                "connection pool configuration"
-            )
-
-        return {
-
-            "id": latest_log.id,
-
-            "severity": latest_log.severity,
-
-            "service_name": latest_log.service_name,
-
-            "message": latest_log.message,
-
-            "timestamp": str(latest_log.timestamp),
-
-            "root_cause": root_cause,
-
-            "recommendation": recommendation
-
-        }
-
-    finally:
-        db.close()
+    return result

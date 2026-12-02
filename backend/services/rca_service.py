@@ -1,5 +1,6 @@
 import logging
 import traceback
+from types import SimpleNamespace
 
 from sqlalchemy import select
 
@@ -43,6 +44,11 @@ def get_incident_or_raise(db, incident_id):
 
 
 def find_historical_rca(db, evidence_signature):
+    # An empty signature means no known evidence was found; matching on it
+    # would reuse an unrelated solution.
+    if not evidence_signature:
+        return None
+
     return db.scalar(
         select(Report)
         .where(Report.evidence_signature == evidence_signature)
@@ -294,7 +300,7 @@ def analyze_incident(incident_id):
             print("\nEVIDENCE")
             print(evidence)
 
-            evidence_signature = ",".join(sorted(evidence))
+            evidence_signature = ",".join(sorted(evidence)) or None
 
         baseline_analysis = baseline_rca(incident, logs)
         analysis = baseline_analysis
@@ -432,6 +438,178 @@ def analyze_incident(incident_id):
             "logs_analyzed": len(logs),
             "report": serialize_report(report),
         }
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
+
+
+def serialize_log(log):
+    return {
+        "id": log.id,
+        "incident_id": log.incident_id,
+        "severity": log.severity,
+        "service_name": log.service_name,
+        "message": log.message,
+        "timestamp": str(log.timestamp),
+    }
+
+
+def build_latest_error_response(log, report, source, message):
+    return {
+        **serialize_log(log),
+        "status_message": message,
+        "source": source,
+        # Historical matches are exact evidence-signature matches.
+        "similarity_score": 100 if source == "HISTORY" else None,
+        "root_cause": report.root_cause,
+        "recommendation": report.recommendation,
+        "confidence_score": report.confidence_score,
+        "model_name": report.model_name,
+        "report_id": report.id,
+    }
+
+
+def analyze_log_without_incident(db, log):
+    """RCA for a single log that is not linked to an incident.
+
+    Order: existing report for this log -> historical match by evidence
+    signature -> Hugging Face (if enabled) -> rule-based baseline.
+    Every new result is saved so the next identical error hits history.
+    """
+    existing_report = db.scalar(
+        select(Report)
+        .where(Report.log_id == log.id)
+        .order_by(Report.generated_at.desc())
+    )
+
+    if existing_report is not None:
+        source = (
+            "HISTORY"
+            if existing_report.model_name == "historical-rca-cache"
+            else "NEW"
+        )
+        return existing_report, source, "RCA already exists for this log"
+
+    log_context = build_log_context([log])
+    evidence_signature = ",".join(extract_evidence(log_context)) or None
+
+    # Lightweight stand-in so the incident-based helpers can be reused.
+    pseudo_incident = SimpleNamespace(
+        id=None,
+        service_name=log.service_name,
+        severity=log.severity,
+        root_cause=log.message,
+    )
+    baseline_analysis = baseline_rca(pseudo_incident, [log])
+
+    historical_report = find_historical_rca(db, evidence_signature)
+
+    if historical_report is not None:
+        logger.info(
+            "Historical RCA match found for log %s (signature %s)",
+            log.id,
+            evidence_signature,
+        )
+        analysis = {
+            "root_cause": historical_report.root_cause,
+            "recommendation": historical_report.recommendation,
+            "confidence_score": historical_report.confidence_score,
+        }
+        model_name = "historical-rca-cache"
+        source = "HISTORY"
+        status_message = "Historical RCA reused"
+
+    else:
+        analysis = baseline_analysis
+        model_name = "rule-based-fallback"
+        source = "NEW"
+        status_message = "RCA report generated"
+
+        if should_use_huggingface_rca():
+            try:
+                model_analysis = generate_huggingface_rca(
+                    pseudo_incident,
+                    log_context,
+                )
+                analysis = model_analysis
+                model_name = model_analysis.get(
+                    "model_name",
+                    "Qwen/Qwen2.5-0.5B-Instruct",
+                )
+            except Exception:
+                logger.exception(
+                    "Hugging Face RCA failed for log %s; using rule-based",
+                    log.id,
+                )
+
+    report = Report(
+        log_id=log.id,
+        incident_id=None,
+        alert=baseline_analysis["alert"],
+        severity=log.severity,
+        root_cause=analysis["root_cause"],
+        recommendation=analysis["recommendation"],
+        confidence_score=analysis["confidence_score"],
+        model_name=model_name,
+        evidence_signature=evidence_signature,
+    )
+
+    db.add(report)
+    db.commit()
+    db.refresh(report)
+
+    return report, source, status_message
+
+
+def analyze_latest_error_log():
+    """Pick the newest ERROR/CRITICAL log and return its RCA, checking
+    history first for a fast answer."""
+    db = SessionLocal()
+
+    try:
+        latest_log = db.scalar(
+            select(Log)
+            .where(Log.severity.in_(["ERROR", "CRITICAL"]))
+            .order_by(Log.timestamp.desc(), Log.id.desc())
+            .limit(1)
+        )
+
+        if latest_log is None:
+            return None
+
+        if latest_log.incident_id is not None:
+            log_data = serialize_log(latest_log)
+            db.close()
+            # Full incident pipeline: existing report -> history -> model.
+            result = analyze_incident(latest_log.incident_id)
+            report = result["report"]
+            source = (
+                "HISTORY"
+                if report["model_name"] == "historical-rca-cache"
+                else "NEW"
+            )
+            return {
+                **log_data,
+                "status_message": result["message"],
+                "source": source,
+                "similarity_score": 100 if source == "HISTORY" else None,
+                "root_cause": report["root_cause"],
+                "recommendation": report["recommendation"],
+                "confidence_score": report["confidence_score"],
+                "model_name": report["model_name"],
+                "report_id": report["id"],
+            }
+
+        report, source, status_message = analyze_log_without_incident(
+            db, latest_log
+        )
+        return build_latest_error_response(
+            latest_log, report, source, status_message
+        )
 
     except Exception:
         db.rollback()
