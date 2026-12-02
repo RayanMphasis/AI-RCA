@@ -1,7 +1,7 @@
 globalThis.window = globalThis.window || {};
 window.API_URL = window.API_URL || "http://127.0.0.1:8000";
 
-const MAX_LOG_ROWS = 5000;
+const MAX_LOG_ROWS = 200;
 let allLogs = [];
 
 function unwrapLogs(payload) {
@@ -86,17 +86,13 @@ function renderLogs(logs) {
 
   visibleLogs.forEach((log) => {
     const row = document.createElement("tr");
-    const id = log.id ?? "-";
-const timestamp = log.timestamp ?? log.time ?? log.created_at ?? log.date ?? "-";
-const level = log.level ?? log.severity ?? log.log_level ?? "-";
-const service = log.service ?? log.service_name ?? log.log_source ?? "-";
-let message = log.message ?? log.log_message ?? "-";
+    const timestamp = log.timestamp ?? log.time ?? log.created_at ?? log.date ?? "-";
+    const level = log.level ?? log.severity ?? log.log_level ?? "-";
+    const service = log.service ?? log.service_name ?? log.log_source ?? "-";
+    const message = log.message ?? log.log_message ?? "-";
+    const logId = log.id ?? log.log_id ?? log.logId ?? "-";
 
-// Remove timestamp and level from message if present
-message = String(message)
-  .replace(/^\d{4}-\d{2}-\d{2}[\sT]\d{2}:\d{2}:\d{2},?\d*\s*-\s*(INFO|ERROR|WARNING|CRITICAL)\s*-\s*/i, "");
-
-[id, timestamp, level, service, message].forEach((value) => {
+    [logId, timestamp, level, service, message].forEach((value) => {
       const cell = document.createElement("td");
       cell.textContent = String(value ?? "-");
       row.appendChild(cell);
@@ -174,7 +170,6 @@ async function loadLogs() {
 
     const payload = await response.json();
     const logs = unwrapLogs(payload);
-    console.log("Received logs:", logs.length);
     allLogs = logs;
 
     applyFilters();
@@ -185,7 +180,6 @@ async function loadLogs() {
   } catch (error) {
     console.error("Logs failed to load", error);
     table.innerHTML = '<tr><td colspan="5">Failed to load logs</td></tr>';
-
     if (countNode) countNode.innerText = "Unable to load logs";
   }
 }

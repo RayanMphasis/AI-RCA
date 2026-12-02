@@ -1,4 +1,3 @@
-
 window.API_URL = window.API_URL || "http://127.0.0.1:8000";
 
 function normalizeAlertsResponse(payload) {
@@ -27,8 +26,8 @@ function updateNotificationBadge(count) {
 }
 
 async function loadAlerts() {
-  const container = document.querySelector(".alert-list") ||
-    document.getElementById("alertsContainer");
+  const container = document.querySelector(".alert-list") || document.getElementById("alertsContainer");
+  const notificationCount = document.getElementById("notificationCount");
 
   if (container) {
     container.innerHTML = '<p class="loading-message">Loading alerts...</p>';
@@ -36,7 +35,6 @@ async function loadAlerts() {
 
   try {
     const response = await fetch(`${window.API_URL}/alerts`);
-
     if (!response.ok) {
       throw new Error(`Alerts request failed with HTTP ${response.status}`);
     }
@@ -49,10 +47,8 @@ async function loadAlerts() {
     if (!container) return;
 
     container.innerHTML = "";
-
     if (!alerts.length) {
-      container.innerHTML =
-        "<div class='alert-item alert-empty'><strong>No active alerts</strong><p>The monitoring system has not returned any alerts.</p></div>";
+      container.innerHTML = "<div class='alert-item alert-empty'><strong>No active alerts</strong><p>The monitoring system has not returned any alerts.</p></div>";
       return;
     }
 
@@ -60,60 +56,33 @@ async function loadAlerts() {
       const item = document.createElement("div");
       item.className = "alert-item";
 
-      const severity = String(
-        alert.severity || alert.level || ""
-      ).toUpperCase();
-
+      const severity = String(alert.severity || alert.level || "").toUpperCase();
       const indicator = document.createElement("span");
-
-      indicator.className =
-        "alert-indicator " +
-        (
-          severity === "CRITICAL" ||
-          severity === "HIGH" ||
-          severity === "ERROR"
-            ? "alert-red"
-            : severity.includes("WARN") || severity === "MEDIUM"
-              ? "alert-orange"
-              : "alert-green"
-        );
+      indicator.className = "alert-indicator " + (severity === "CRITICAL" || severity === "HIGH" || severity === "ERROR"
+        ? "alert-red"
+        : severity.includes("WARN") || severity === "MEDIUM"
+          ? "alert-orange"
+          : "alert-green");
 
       const text = document.createElement("div");
-
       const title = document.createElement("strong");
-      title.textContent =
-        alert.title ||
-        alert.alert ||
-        alert.name ||
-        alert.severity ||
-        "System Alert";
+      title.textContent = alert.title || alert.alert || alert.name || alert.severity || "System Alert";
 
       const message = document.createElement("p");
-      message.textContent =
-        alert.message ||
-        alert.description ||
-        alert.root_cause ||
-        alert.recommendation ||
-        "An alert was detected by the monitoring system.";
+      message.textContent = alert.message || alert.description || alert.root_cause || alert.recommendation || "An alert was detected by the monitoring system.";
 
       text.append(title, message);
       item.append(indicator, text);
       container.appendChild(item);
     });
-
   } catch (error) {
     console.error("Alerts loading failed:", error);
-
-    const badge = document.getElementById("notificationCount");
-
-    if (badge) {
-      badge.textContent = "0";
-      badge.dataset.count = "0";
+    if (notificationCount) {
+      notificationCount.textContent = "0";
+      notificationCount.dataset.count = "0";
     }
-
     if (container) {
-      container.innerHTML =
-        "<div class='alert-item alert-error'><strong>Unable to load alerts</strong><p>The backend could not be reached.</p></div>";
+      container.innerHTML = "<div class='alert-item alert-error'><strong>Unable to load alerts</strong><p>" + (error.message || "The backend could not be reached.") + "</p></div>";
     }
   }
 }
@@ -122,3 +91,4 @@ document.addEventListener("DOMContentLoaded", () => {
   loadAlerts();
   setInterval(loadAlerts, 30000);
 });
+ 

@@ -3,6 +3,7 @@ window.API_URL = window.API_URL || "http://127.0.0.1:8000";
 let logTrendChart = null;
 let serviceChart = null;
 let errorMessagesChart = null;
+let dashboardLogs = [];
 
 async function fetchAPI(endpoint) {
     const response = await fetch(`${window.API_URL}${endpoint}`);
@@ -14,6 +15,18 @@ async function fetchAPI(endpoint) {
     return await response.json();
 }
 
+function severityBucket(sev) {
+    const s = String(sev || "").toUpperCase();
+    if (s === "ERROR" || s === "CRITICAL" || s === "HIGH") return "error";
+    if (s === "WARNING" || s === "MEDIUM" || s === "LOW") return "warning";
+    if (s === "INFO") return "info";
+    return null;
+}
+
+function countBySeverity(logs, bucket) {
+    return logs.filter(l => severityBucket(l.severity) === bucket).length;
+}
+
 function getLogs(payload) {
     return payload?.data?.logs || [];
 }
@@ -21,86 +34,32 @@ function getLogs(payload) {
 // 1. Dashboard KPI cards
 async function loadDashboardSummary() {
     try {
-        const payload =
-            await fetchAPI("/dashboard");
+        const payload = await fetchAPI("/dashboard");
+        const data = payload.data || {};
+        const summary = data.summary || {};
+        const severity = data.severity || {};
 
-        const data =
-            payload.data || {};
+        document.getElementById("totalLogs").textContent =
+            summary.total_logs ?? 0;
 
-        const summary =
-            data.summary || {};
+        document.getElementById("totalErrors").textContent =
+            (severity.critical || 0) + (severity.high || 0);
 
-        const logs =
-            data.logs || [];
+        document.getElementById("totalWarnings").textContent =
+            (severity.medium || 0) + (severity.low || 0);
 
-        const warningCount =
-            logs.filter(
-                log =>
-                    ["WARNING", "HIGH"].includes(
-                        String(
-                            log.severity || ""
-                        ).toUpperCase()
-                    )
-            ).length;
-
-        const errorCount =
-            logs.filter(
-                log =>
-                    ["ERROR", "CRITICAL"].includes(
-                        String(
-                            log.severity || ""
-                        ).toUpperCase()
-                    )
-            ).length;
-
-        document.getElementById(
-            "totalLogs"
-        ).textContent =
-            summary.total_logs ??
-            logs.length ??
-            0;
-
-        document.getElementById(
-            "totalErrors"
-        ).textContent =
-            errorCount;
-
-        document.getElementById(
-            "totalWarnings"
-        ).textContent =
-            warningCount;
-
-        document.getElementById(
-            "totalFindings"
-        ).textContent =
+        document.getElementById("totalFindings").textContent =
             summary.total_reports ?? 0;
 
-        document.getElementById(
-            "lastUpdated"
-        ).textContent =
-            "Last updated: " +
-            new Date().toLocaleTimeString();
+        dashboardLogs = data.logs || [];
 
-        renderRCA(
-            data.reports || []
-        );
+        document.getElementById("lastUpdated").textContent =
+            "Last updated: " + new Date().toLocaleTimeString();
 
-        console.log(
-            "Warnings:",
-            warningCount
-        );
+        renderRCA(data.reports || []);
 
-        console.log(
-            "Errors:",
-            errorCount
-        );
-
-    }
-    catch (error) {
-        console.error(
-            "Dashboard summary error:",
-            error
-        );
+    } catch (error) {
+        console.error("Dashboard summary error:", error);
     }
 }
 
@@ -116,11 +75,39 @@ async function loadLogTrend() {
             throw new Error("logTrendChart canvas not found");
         }
 
-        const values = [
+        let values = [
             data.error_count || 0,
             data.warning_count || 0,
             data.info_count || 0
         ];
+
+        if (values.every(v => v === 0)) {
+            try {
+                const logsPayload = await fetchAPI("/logs");
+                const logs = getLogs(logsPayload);
+                if (logs.length > 0) {
+                    values = [
+                        countBySeverity(logs, "error"),
+                        countBySeverity(logs, "warning"),
+                        countBySeverity(logs, "info")
+                    ];
+                } else if (dashboardLogs.length > 0) {
+                    values = [
+                        countBySeverity(dashboardLogs, "error"),
+                        countBySeverity(dashboardLogs, "warning"),
+                        countBySeverity(dashboardLogs, "info")
+                    ];
+                }
+            } catch (fetchError) {
+                if (dashboardLogs.length > 0) {
+                    values = [
+                        countBySeverity(dashboardLogs, "error"),
+                        countBySeverity(dashboardLogs, "warning"),
+                        countBySeverity(dashboardLogs, "info")
+                    ];
+                }
+            }
+        }
 
         if (logTrendChart) {
             logTrendChart.destroy();
@@ -157,6 +144,43 @@ async function loadLogTrend() {
 
     } catch (error) {
         console.error("Log trend error:", error);
+
+        try {
+            const logsPayload = await fetchAPI("/logs");
+            const logs = getLogs(logsPayload);
+            const values = [
+                countBySeverity(logs, "error"),
+                countBySeverity(logs, "warning"),
+                countBySeverity(logs, "info")
+            ];
+
+            const canvas = document.getElementById("logTrendChart");
+            if (canvas && logTrendChart) {
+                logTrendChart.destroy();
+            }
+            if (canvas) {
+                logTrendChart = new Chart(canvas, {
+                    type: "bar",
+                    data: {
+                        labels: ["Error", "Warning", "Info"],
+                        datasets: [{
+                            label: "Number of Logs",
+                            data: values,
+                            backgroundColor: ["#ef4444", "#f59e0b", "#3b82f6"],
+                            borderRadius: 7
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true } }
+                    }
+                });
+            }
+        } catch (fetchError) {
+            console.error("Log trend fallback error:", fetchError);
+        }
     }
 }
 
@@ -164,10 +188,11 @@ async function loadLogTrend() {
 async function loadServiceDistribution() {
     try {
         const payload = await fetchAPI("/logs");
-        const logs = getLogs(payload);
+        let logs = getLogs(payload);
 
-console.log("Service Distribution Logs:", logs.length);
-console.log("Sample Log:", logs[0]);
+        if (!logs.length && dashboardLogs.length > 0) {
+            logs = dashboardLogs;
+        }
 
         const counts = {};
 
@@ -249,7 +274,7 @@ console.log("Sample Log:", logs[0]);
 // 4. System Status
 async function loadSystemStatus() {
     try {
-        const status = await fetchAPI("/status");
+        const status = await fetchAPI("/system/status");
 
         const healthText =
             document.getElementById("systemHealthText");
@@ -271,6 +296,8 @@ async function loadSystemStatus() {
 
         const container =
             document.getElementById("serviceStatusList");
+
+        if (!container) return;
 
         container.innerHTML = "";
 
@@ -303,16 +330,83 @@ async function loadSystemStatus() {
         document.getElementById("systemHealthText").textContent =
             "System status unavailable";
 
-        document.getElementById("serviceStatusList").textContent =
-            "Unable to retrieve service health.";
+        const statusList =
+            document.getElementById("serviceStatusList");
+
+        if (statusList) {
+            statusList.textContent =
+                "Unable to retrieve service health.";
+        }
     }
 }
 
-// 5. Recent Logs
+// 5. Top Error Messages
+async function loadErrorMessages() {
+    try {
+        const payload = await fetchAPI("/logs");
+        let logs = getLogs(payload);
+
+        if (!logs.length && dashboardLogs.length > 0) {
+            logs = dashboardLogs;
+        }
+
+        const counts = {};
+        logs.forEach(log => {
+            if (severityBucket(log.severity) === "error") {
+                const msg = log.message || "Unknown error";
+                counts[msg] = (counts[msg] || 0) + 1;
+            }
+        });
+
+        const sorted = Object.entries(counts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 6);
+
+        const labels = sorted.map(e => e[0]);
+        const values = sorted.map(e => e[1]);
+
+        const canvas = document.getElementById("errorMessagesChart");
+        if (!canvas) throw new Error("errorMessagesChart canvas not found");
+
+        if (errorMessagesChart) errorMessagesChart.destroy();
+
+        errorMessagesChart = new Chart(canvas, {
+            type: "bar",
+            data: {
+                labels,
+                datasets: [{
+                    label: "Occurrences",
+                    data: values,
+                    backgroundColor: "#ef4444",
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                indexAxis: "y",
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { x: { beginAtZero: true } }
+            }
+        });
+
+        if (!labels.length) {
+            canvas.parentElement.innerHTML = "<p style='color:var(--muted);padding:20px;'>No error messages found.</p>";
+        }
+    } catch (error) {
+        console.error("Error messages chart error:", error);
+    }
+}
+
+// 6. Recent Logs
 async function loadRecentLogs() {
     try {
         const payload = await fetchAPI("/logs");
-        const logs = getLogs(payload);
+        let logs = getLogs(payload);
+
+        if (!logs.length && dashboardLogs.length > 0) {
+            logs = dashboardLogs;
+        }
 
         const tbody =
             document.getElementById("recentLogsBody");
@@ -350,7 +444,7 @@ async function loadRecentLogs() {
     }
 }
 
-// 6. RCA Findings
+// 7. RCA Findings
 function renderRCA(reports) {
     const list = document.getElementById("rcaList");
     if (!list) return;
@@ -402,31 +496,22 @@ function renderRCA(reports) {
 async function refreshDashboard() {
     const button = document.getElementById("refreshDashboard");
 
-    if (button) {
-        button.disabled = true;
-    }
+    if (button) button.disabled = true;
 
     try {
         await Promise.all([
-    loadDashboardSummary(),
-    loadLogTrend(),
-    loadServiceDistribution(),
-    loadRecentLogs()
-]);
-        
-    }
-    catch (error) {
-        console.error(
-            "Dashboard refresh error:",
-            error
-        );
-    }
-    finally {
-        if (button) {
-            button.disabled = false;
-        }
+            loadDashboardSummary(),
+            loadLogTrend(),
+            loadServiceDistribution(),
+            loadErrorMessages(),
+            loadSystemStatus(),
+            loadRecentLogs()
+        ]);
+    } finally {
+        if (button) button.disabled = false;
     }
 }
+
 document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("refreshDashboard")
         ?.addEventListener("click", refreshDashboard);

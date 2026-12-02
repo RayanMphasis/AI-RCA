@@ -22,7 +22,7 @@
 
   <link
     rel="stylesheet"
-    href="node_modules/@fortawesome/fontawesome-free/css/all.min.css"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
   >
 </head>
 
@@ -77,13 +77,6 @@
           <i class="fa-solid fa-diagram-project"></i>
           <span>RCA Analysis</span>
         </a>
-        <a href="alerts.html" class="nav-link">
-         <i class="fa-solid fa-bell"></i>
-        <span>Alerts</span>
-        </a>
-
-        
-          
 
         <a
           href="reports.html"
@@ -135,12 +128,13 @@
         </div>
 
         <div class="header-actions">
-          <a class="icon-button" href="alerts.html" aria-label="Notifications">
-    <i class="fa-regular fa-bell"></i>
-</a>
-          
+          <!-- <div class="health-badge">
+            <span class="health-dot"></span>
 
-          
+            <span id="systemHealthText">
+              Loading system status...
+            </span>
+          </div> -->
 
           <div class="profile">
             <div class="avatar">
@@ -163,14 +157,6 @@
             Waiting for dashboard data...
           </p>
         </div>
-
-        <button
-          id="refreshDashboard"
-          type="button"
-        >
-          <i class="fa-solid fa-rotate"></i>
-          Refresh
-        </button>
       </section>
 
       <!-- KPI cards -->
@@ -365,10 +351,6 @@
           </div>
         </article>
 
-        <!-- Service status -->
-        
-          
-
         <!-- RCA panel -->
         <article class="panel rca-analysis-panel">
           <div class="panel-header">
@@ -412,12 +394,15 @@
               </p>
             </div>
 
-            <span
-              id="incidentIdentifier"
-              class="incident-id"
+            <select
+              id="incidentSelector"
+              class="incident-selector"
+              aria-label="Select incident"
             >
-              No incident selected
-            </span>
+              <option value="">
+                No incident selected
+              </option>
+            </select>
           </div>
 
           <div class="rca-content-grid">
@@ -521,8 +506,12 @@
               </div>
             </div>
 
-            <a href="logs.html">
+            <a
+              class="view-all-btn"
+              href="logs.html"
+            >
               View All
+              <i class="fa-solid fa-arrow-right"></i>
             </a>
           </div>
 
@@ -548,8 +537,12 @@
               </div>
             </div>
 
-            <a href="reports.html">
+            <a
+              class="view-all-btn"
+              href="reports.html"
+            >
               View All
+              <i class="fa-solid fa-arrow-right"></i>
             </a>
           </div>
 
@@ -560,9 +553,6 @@
           </div>
         </article>
 
-        <!-- Alerts -->
-        
-
       </section>
 
     </main>
@@ -571,6 +561,6 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="dashboard-api.js"></script>
   <script src="script-v2.js"></script>
-  
+  <script src="alerts.js"></script>
 </body>
 </html>

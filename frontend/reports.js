@@ -1,149 +1,111 @@
 window.API_URL = window.API_URL || "http://127.0.0.1:8000";
 
-/* -----------------------------
-   Load Existing Reports
-------------------------------*/
 async function loadReports() {
+  const container = document.getElementById("reportContainer");
+  if (!container) return;
 
-    const tbody =
-        document.getElementById("reportsBody");
-
-    const count =
-        document.getElementById("reportCount");
-
-    try {
-
-        const response =
-            await fetch(
-                `${window.API_URL}/reports`
-            );
-
-        const result =
-            await response.json();
-
-        const reports =
-            result?.data?.reports || [];
-
-        tbody.innerHTML = "";
-
-        reports.forEach(report => {
-
-            tbody.innerHTML += `
-                <tr>
-    <td>${report.id}</td>
-    <td>${report.log_id ?? "-"}</td>
-    
-    <td>${report.severity ?? "-"}</td>
-    <td>${report.root_cause ?? "-"}</td>
-    <td>${report.recommendation ?? "-"}</td>
-    <td>${
-        report.confidence_score
-            ? Math.round(report.confidence_score * 100)
-            : "-"
-    }%</td>
-    <td>${report.generated_at ?? "-"}</td>
-</tr>
-            `;
-
-        });
-
-        count.innerText =
-            `${reports.length} reports loaded`;
-
+  try {
+    const response = await fetch(`${window.API_URL}/reports`);
+    if (!response.ok) {
+      throw new Error(`Reports request failed: ${response.status}`);
     }
-    catch (error) {
 
-        console.error("Failed to load reports", error);
+    const payload = await response.json();
+    const reports = Array.isArray(payload) ? payload : payload?.data ?? [];
 
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="8">
-                    Failed to load reports
-                </td>
-            </tr>
-        `;
+    container.innerHTML = "";
+    if (!reports.length) {
+      container.innerHTML = "<p>No reports available.</p>";
+      return;
     }
+
+    reports.forEach((report) => {
+      container.innerHTML += `
+        <div class="report-card">
+          <h3>${report.name || report.title || "Report"}</h3>
+          <p>${report.created_at || report.date || "-"}</p>
+          <button type="button">Download</button>
+        </div>
+      `;
+    });
+  } catch (error) {
+    console.error("Reports failed to load", error);
+    container.innerHTML = "<p>Unable to load reports.</p>";
+  }
 }
 
-/* -----------------------------
-   Generate Report By Log ID
-------------------------------*/
-async function generateReport() {
+window.addEventListener("load", loadReports);
 
-    const logId =
-        document.getElementById("logIdInput")?.value;
-
-    if (!logId) {
-
-        alert(
-            "Please enter a Log ID"
-        );
-
-        return;
+document.addEventListener("DOMContentLoaded", () => {
+  const generateReportBtn = document.getElementById("generateReportBtn");
+  generateReportBtn.addEventListener("click", async () => {
+    const logIdInput = document.getElementById("message").value.trim();
+    if (!logIdInput) {
+      alert("Please enter a log ID.");
+      return;
     }
-
     try {
+const response = await fetch(
+         `${window.API_URL}/incidents/${encodeURIComponent(logIdInput)}/report`
+       );
+       if (!response.ok) {
+         throw new Error("Unable to generate the report.");
+       }
+        const payload = await response.json();
+        const reportData = payload?.data?.report || payload?.data || payload;
+        renderGeneratedReport(reportData);
+     } catch (error) {
+       console.error("Report generation failed", error);
+     }
+  });
+});
 
-        const response =
-            await fetch(
-                `${window.API_URL}/reports/generate/${logId}`,
-                {
-                    method: "POST"
-                }
-            );
+function renderGeneratedReport(report) {
+  const container = document.getElementById("generatedReportContainer");
+  if (!container) return;
 
-        const result =
-            await response.json();
+  const fields = [
+    ["Log ID", report.log_id || report.id || "-"],
+    ["Root Cause", report.root_cause || report.rootCause || "Not available"],
+    ["Severity", report.severity || "-"],
+    ["Confidence", report.confidence_score != null ? `${(Number(report.confidence_score) * 100).toFixed(0)}%` : "-"],
+    ["Model", report.model_name || report.model || "-"],
+    ["Recommendation", report.recommendation || "No recommendation available"],
+    ["Generated At", report.created_at || report.generated_at || new Date().toISOString()]
+  ];
 
-        if (!response.ok) {
+  const rows = fields
+    .map(
+      ([label, value]) => `
+        <div class="report-field">
+          <strong>${label}:</strong>
+          <span>${value}</span>
+        </div>`
+    )
+    .join("");
 
-            throw new Error(
-                result.detail ||
-                "Report generation failed"
-            );
-        }
+  container.innerHTML = `
+    <div class="report-card generated">
+      <h3>${report.name || report.title || "Generated Report"}</h3>
+      <div class="report-fields">${rows}</div>
+      <div class="report-chart">
+        <canvas id="reportConfidenceChart" height="120"></canvas>
+      </div>
+      <button type="button" class="download-btn" onclick="window.print()">Print Report</button>
+    </div>
+  `;
+  container.scrollIntoView({ behavior: "smooth" });
 
-        alert(
-            "Report generated successfully"
-        );
-
-        loadReports();
-
-    }
-    catch (error) {
-
-        console.error(error);
-
-        alert(
-            error.message ||
-            "Failed to generate report"
-        );
-    }
+  const ctx = document.getElementById("reportConfidenceChart");
+  if (ctx && typeof Chart !== "undefined") {
+    const conf = report.confidence_score != null ? Number(report.confidence_score) * 100 : 0;
+    new Chart(ctx, {
+      type: "doughnut",
+      data: {
+        labels: ["Confidence", "Remaining"],
+        datasets: [{ data: [conf, 100 - conf], backgroundColor: ["#4f46e5", "#e5eaf2"] }]
+      },
+      options: { responsive: true, plugins: { legend: { position: "bottom" } } }
+    });
+  }
 }
-
-/* -----------------------------
-   Event Handlers
-------------------------------*/
-
-document
-.getElementById("refreshReports")
-?.addEventListener(
-    "click",
-    loadReports
-);
-
-document
-.getElementById("generateReportBtn")
-?.addEventListener(
-    "click",
-    generateReport
-);
-
-/* -----------------------------
-   Initial Load
-------------------------------*/
-
-window.addEventListener(
-    "load",
-    loadReports
-);
