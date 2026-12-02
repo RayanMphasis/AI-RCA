@@ -61,6 +61,7 @@ Base = declarative_base()
 
 def init_db():
     from db_models import (
+        Alert,
         Incident,
         Log,
         Recommendation,

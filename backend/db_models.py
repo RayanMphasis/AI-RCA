@@ -1,3 +1,4 @@
+
 from datetime import datetime, timezone
 
 from sqlalchemy import (
@@ -168,10 +169,11 @@ class Report(Base):
         primary_key=True,
         index=True
     )
+
     log_id = Column(
-    Integer,
-    nullable=True,
-    index=True
+        Integer,
+        nullable=True,
+        index=True
     )
 
     incident_id = Column(
@@ -218,11 +220,117 @@ class Report(Base):
     )
 
     category = Column(
-    String(50),
-    nullable=True
+        String(50),
+        nullable=True
     )
 
     evidence_signature = Column(
         String(500),
         nullable=True
+    )
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    log_id = Column(
+        Integer,
+        ForeignKey("logs.id"),
+        nullable=False,
+        unique=True,
+        index=True
+    )
+
+    service_name = Column(
+        String(100),
+        nullable=False
+    )
+
+    severity = Column(
+        String(20),
+        nullable=False,
+        index=True
+    )
+
+    message = Column(
+        Text,
+        nullable=False
+    )
+
+    status = Column(
+        String(30),
+        nullable=False,
+        default="NEW",
+        index=True
+    )
+
+    email_status = Column(
+        String(20),
+        nullable=False,
+        default="PENDING"
+    )
+
+    teams_status = Column(
+        String(20),
+        nullable=False,
+        default="PENDING"
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+        index=True
+    )
+
+    acknowledged_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    resolved_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    email_error = Column(
+        Text,
+        nullable=True
+    )
+
+    teams_error = Column(
+        Text,
+        nullable=True
+    )
+
+    email_attempts = Column(
+        Integer,
+        default=0
+    )
+
+    teams_attempts = Column(
+        Integer,
+        default=0
+    )
+
+    ntfy_status = Column(
+        String(20),
+        default="PENDING",
+        nullable=False
+    )
+
+    ntfy_error = Column(
+        Text,
+        nullable=True
+    )
+
+    ntfy_attempts = Column(
+        Integer,
+        default=0
     )

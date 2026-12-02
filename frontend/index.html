@@ -2,28 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-
-  <meta
-    name="viewport"
-    content="width=device-width, initial-scale=1.0"
-  >
-
-  <meta
-    name="description"
-    content="AI-powered root cause analysis dashboard"
-  >
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="AI-powered root cause analysis dashboard">
 
   <title>AI-RCA | Root Cause Analyzer</title>
 
-  <link
-    rel="stylesheet"
-    href="style.css"
-  >
-
-  <link
-    rel="stylesheet"
-    href="node_modules/@fortawesome/fontawesome-free/css/all.min.css"
-  >
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 </head>
 
 <body>
@@ -31,18 +16,13 @@
 
     <!-- Sidebar -->
     <aside class="sidebar">
-      <a
-        class="brand"
-        href="index.html"
-        aria-label="AI-RCA dashboard"
-      >
+      <a class="brand" href="index.html" aria-label="AI-RCA dashboard">
         <div class="brand-icon">
           <i class="fa-solid fa-layer-group"></i>
         </div>
 
         <div>
           <h2>AI-RCA</h2>
-
           <p>
             Smarter Logs<br>
             Healthier Systems
@@ -50,53 +30,33 @@
         </div>
       </a>
 
-      <nav
-        class="navigation"
-        aria-label="Primary navigation"
-      >
-        <a
-          href="index.html"
-          class="nav-link active"
-        >
+      <nav class="navigation" aria-label="Primary navigation">
+        <a href="index.html" class="nav-link active">
           <i class="fa-solid fa-house"></i>
           <span>Dashboard</span>
         </a>
 
-        <a
-          href="logs.html"
-          class="nav-link"
-        >
+        <a href="logs.html" class="nav-link">
           <i class="fa-solid fa-list"></i>
           <span>Logs</span>
         </a>
 
-        <a
-          href="rca.html"
-          class="nav-link"
-        >
+        <a href="rca.html" class="nav-link">
           <i class="fa-solid fa-diagram-project"></i>
           <span>RCA Analysis</span>
         </a>
+
         <a href="alerts.html" class="nav-link">
-         <i class="fa-solid fa-bell"></i>
-        <span>Alerts</span>
+          <i class="fa-regular fa-bell"></i>
+          <span>Alerts</span>
         </a>
 
-        
-          
-
-        <a
-          href="reports.html"
-          class="nav-link"
-        >
+        <a href="reports.html" class="nav-link">
           <i class="fa-regular fa-file-lines"></i>
           <span>Reports</span>
         </a>
 
-        <a
-          href="settings.html"
-          class="nav-link"
-        >
+        <a href="settings.html" class="nav-link">
           <i class="fa-solid fa-gear"></i>
           <span>Settings</span>
         </a>
@@ -108,11 +68,7 @@
           into solutions”
         </p>
 
-        <i
-          class="fa-solid fa-brain footer-icon"
-          aria-hidden="true"
-        ></i>
-
+        <i class="fa-solid fa-brain footer-icon" aria-hidden="true"></i>
         <small>AI-RCA v1.0</small>
       </div>
     </aside>
@@ -135,12 +91,27 @@
         </div>
 
         <div class="header-actions">
-          <a class="icon-button" href="alerts.html" aria-label="Notifications">
-    <i class="fa-regular fa-bell"></i>
-</a>
-          
 
-          
+          <!-- Notification Bell -->
+          <div class="notification-wrapper">
+            <button
+              class="icon-button"
+              id="notificationBell"
+              type="button"
+              aria-label="Open notifications"
+              title="View alerts"
+              onclick="window.location.href='alerts.html'">
+
+              <i class="fa-regular fa-bell"></i>
+
+              <span
+                class="notification-count"
+                id="notificationCount"
+                data-count="0">
+                0
+              </span>
+            </button>
+          </div>
 
           <div class="profile">
             <div class="avatar">
@@ -158,26 +129,26 @@
       <section class="dashboard-toolbar">
         <div>
           <h2>Dashboard Overview</h2>
-
           <p id="lastUpdated">
             Waiting for dashboard data...
           </p>
+          <p id="logFrequencyBanner"
+   style="
+      margin-top:8px;
+      font-size:14px;
+      color:#64748b;
+      font-weight:600;
+   ">
+   📊 Loading log analytics...
+</p>
         </div>
-
-        <button
-          id="refreshDashboard"
-          type="button"
-        >
-          <i class="fa-solid fa-rotate"></i>
-          Refresh
-        </button>
       </section>
 
       <!-- KPI cards -->
       <section
         class="dashboard-content"
-        aria-label="Dashboard statistics"
-      >
+        aria-label="Dashboard statistics">
+
         <div class="kpi-grid">
 
           <article class="kpi-card logs-card">
@@ -215,18 +186,34 @@
               <small>Warning-level logs</small>
             </div>
           </article>
+          <!-- Latest Alert Card -->
+           <article class="kpi-card rca-card">
 
-          <article class="kpi-card rca-card">
-            <div class="kpi-icon">
-              <i class="fa-solid fa-diagram-project"></i>
-            </div>
+    <div class="kpi-icon">
+        <i class="fa-solid fa-diagram-project"></i>
+    </div>
 
-            <div class="kpi-details">
-              <p class="kpi-label">RCA Findings</p>
-              <h2 id="totalFindings">--</h2>
-              <small>Generated RCA reports</small>
-            </div>
-          </article>
+    <div class="kpi-details">
+
+        <p class="kpi-label">RCA Findings</p>
+
+        <h2 id="totalFindings">--</h2>
+
+        <small>Generated RCA reports</small>
+
+    </div>
+
+</article>
+
+
+
+<!-- AI Insights Card -->
+
+
+
+<!-- ADD HERE -->
+
+
 
         </div>
       </section>
@@ -234,8 +221,8 @@
       <!-- Analytics charts -->
       <section
         class="analytics-grid"
-        aria-label="Log analytics"
-      >
+        aria-label="Log analytics">
+
         <article class="chart-card trend-card">
           <div class="chart-header">
             <div class="chart-title">
@@ -270,8 +257,8 @@
           <div class="line-chart-container">
             <canvas
               id="logTrendChart"
-              aria-label="Log-level trend chart"
-            ></canvas>
+              aria-label="Log-level trend chart">
+            </canvas>
           </div>
         </article>
 
@@ -293,8 +280,8 @@
             <div class="doughnut-container">
               <canvas
                 id="serviceChart"
-                aria-label="Logs-by-service chart"
-              ></canvas>
+                aria-label="Logs-by-service chart">
+              </canvas>
 
               <div class="doughnut-center">
                 <strong id="serviceLogCount">--</strong>
@@ -304,8 +291,7 @@
 
             <div
               id="serviceLegend"
-              class="service-legend"
-            >
+              class="service-legend">
               <p>
                 Loading service distribution...
               </p>
@@ -314,11 +300,126 @@
         </article>
       </section>
 
+      <!-- AI Incident Intelligence -->
+
+<section class="ai-intelligence-section">
+
+    <article class="panel ai-intelligence-panel">
+
+        <div class="panel-header">
+
+            <div class="panel-title">
+
+                <span class="panel-icon rca-heading-icon">
+
+                    <i class="fa-solid fa-brain"></i>
+
+                </span>
+
+                <div>
+
+                    <h3>AI Incident Intelligence</h3>
+
+                    <p>
+                        Latest error analysis with historical RCA matching
+                    </p>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="ai-intelligence-content">
+
+          <div style="
+    display:flex;
+    gap:12px;
+    align-items:center;
+    flex-wrap:wrap;
+    margin-bottom:20px;
+">
+
+    <span style="
+        background:#fee2e2;
+        color:#dc2626;
+        padding:6px 12px;
+        border-radius:20px;
+        font-weight:700;
+    ">
+        🔴 <span id="aiSeverity">Loading...</span>
+    </span>
+
+    <span style="
+        background:#dcfce7;
+        color:#15803d;
+        padding:6px 12px;
+        border-radius:20px;
+        font-weight:700;
+    ">
+        ✅ <span id="aiSource">Loading...</span>
+    </span>
+
+    <span style="
+        background:#dbeafe;
+        color:#1d4ed8;
+        padding:6px 12px;
+        border-radius:20px;
+        font-weight:700;
+    ">
+        🎯 <span id="aiSimilarity">Loading...</span>
+    </span>
+
+</div>
+
+            
+
+            <br>
+
+            <div>
+
+                <strong>Service:</strong>
+                <span id="aiService">Loading...</span>
+
+            </div>
+
+            <br>
+
+            <div>
+
+                <strong>Issue:</strong>
+                <span id="aiIssue">Loading...</span>
+
+            </div>
+
+            <br>
+
+            
+
+          
+
+        
+
+            <div>
+
+                <strong>Recommendation:</strong>
+
+                <p id="aiRecommendation">
+                    Loading recommendation...
+                </p>
+
+            </div>
+
+        </div>
+
+    </article>
+
+</section>
+
       <!-- Monitoring panels -->
       <section
         class="monitoring-grid"
-        aria-label="System monitoring"
-      >
+        aria-label="System monitoring">
 
         <!-- Recent logs -->
         <article class="panel logs-panel">
@@ -334,10 +435,7 @@
               </div>
             </div>
 
-            <a
-              class="view-all-btn"
-              href="logs.html"
-            >
+            <a class="view-all-btn" href="logs.html">
               View All
               <i class="fa-solid fa-arrow-right"></i>
             </a>
@@ -365,10 +463,6 @@
           </div>
         </article>
 
-        <!-- Service status -->
-        
-          
-
         <!-- RCA panel -->
         <article class="panel rca-analysis-panel">
           <div class="panel-header">
@@ -379,7 +473,6 @@
 
               <div>
                 <h3>Root Cause Analysis</h3>
-
                 <p>
                   Investigate an incident and generate
                   actionable findings
@@ -395,8 +488,8 @@
 
           <div
             id="incidentSummary"
-            class="incident-summary"
-          >
+            class="incident-summary">
+
             <div>
               <span class="severity warning">
                 INCIDENT
@@ -412,12 +505,15 @@
               </p>
             </div>
 
-            <span
-              id="incidentIdentifier"
-              class="incident-id"
-            >
-              No incident selected
-            </span>
+            <select
+              id="incidentSelector"
+              class="incident-selector"
+              aria-label="Select incident">
+
+              <option value="">
+                No incident selected
+              </option>
+            </select>
           </div>
 
           <div class="rca-content-grid">
@@ -443,19 +539,18 @@
                 aria-label="RCA confidence"
                 aria-valuemin="0"
                 aria-valuemax="100"
-                aria-valuenow="0"
-              >
+                aria-valuenow="0">
+
                 <div
                   id="dashboardConfidenceFill"
                   class="confidence-fill"
-                  style="width: 0%;"
-                ></div>
+                  style="width: 0%;">
+                </div>
               </div>
 
               <small
                 id="dashboardModelName"
-                class="muted-text"
-              >
+                class="muted-text">
                 Model not recorded
               </small>
             </div>
@@ -489,10 +584,7 @@
               deterministic fallback.
             </p>
 
-            <a
-              class="analyze-button"
-              href="rca.html"
-            >
+            <a class="analyze-button" href="rca.html">
               <i class="fa-solid fa-brain"></i>
               Analyze Incident
             </a>
@@ -504,8 +596,7 @@
       <!-- Bottom panels -->
       <section
         class="bottom-grid"
-        aria-label="Dashboard details"
-      >
+        aria-label="Dashboard details">
 
         <!-- Top errors -->
         <article class="panel bottom-panel">
@@ -521,16 +612,17 @@
               </div>
             </div>
 
-            <a href="logs.html">
+            <a class="view-all-btn" href="logs.html">
               View All
+              <i class="fa-solid fa-arrow-right"></i>
             </a>
           </div>
 
           <div class="error-chart-container">
             <canvas
               id="errorMessagesChart"
-              aria-label="Top error messages chart"
-            ></canvas>
+              aria-label="Top error messages chart">
+            </canvas>
           </div>
         </article>
 
@@ -548,8 +640,9 @@
               </div>
             </div>
 
-            <a href="reports.html">
+            <a class="view-all-btn" href="reports.html">
               View All
+              <i class="fa-solid fa-arrow-right"></i>
             </a>
           </div>
 
@@ -560,17 +653,18 @@
           </div>
         </article>
 
-        <!-- Alerts -->
-        
-
       </section>
 
     </main>
   </div>
 
+  <!-- JavaScript -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="dashboard-api.js"></script>
   <script src="script-v2.js"></script>
-  
+  <script src="alerts.js"></script>
+  <script src="notifications.js"></script>
+
+<script src="notifications.js"></script>
 </body>
 </html>

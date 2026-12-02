@@ -1,45 +1,308 @@
+
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AI-RCA | Alerts</title>
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>AI-RCA | Alerts</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <link rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 </head>
+
 <body>
+
 <div class="dashboard">
-  <aside class="sidebar">
-    <a class="brand" href="index.html"><div class="brand-icon"><i class="fa-solid fa-layer-group"></i></div><div><h2>AI-RCA</h2><p>Smarter Logs<br>Healthier Systems</p></div></a>
-    <nav class="navigation">
-      <a href="index.html" class="nav-link"><i class="fa-solid fa-house"></i><span>Dashboard</span></a>
-      <a href="logs.html" class="nav-link"><i class="fa-solid fa-list"></i><span>Logs</span></a>
-      <a href="rca.html" class="nav-link"><i class="fa-solid fa-diagram-project"></i><span>RCA Analysis</span></a>
-      
-      <a href="reports.html" class="nav-link"><i class="fa-regular fa-file-lines"></i><span>Reports</span></a>
-      <a href="settings.html" class="nav-link"><i class="fa-solid fa-gear"></i><span>Settings</span></a>
-    </nav>
-    <div class="sidebar-footer"><p class="tagline">“Turn logs<br>into solutions”</p><i class="fa-solid fa-brain footer-icon"></i><small>AI-RCA v1.0</small></div>
-  </aside>
-  <main class="main-content">
-    <header class="topbar">
-      <div class="page-heading"><h1><span>System</span> Alerts</h1><p>Review errors and warnings detected in application logs.</p></div>
-      <div class="header-actions"><a class="health-badge" href="service.html"><span class="health-dot"></span>System Health</a><a class="icon-button" href="alerts.html" aria-label="Notifications"><i class="fa-regular fa-bell"></i></a><div class="profile"><div class="avatar"><i class="fa-solid fa-user"></i></div><span>Admin</span><i class="fa-solid fa-chevron-down"></i></div></div>
-    </header>
-    <section class="dashboard-content">
-      <div class="welcome-panel"><i class="fa-solid fa-bell"></i><h2>Alerts & Notifications</h2><p>Errors and warnings from the latest backend log data.</p></div>
-    </section>
-    <section class="panel">
-      <div class="panel-header"><div class="panel-title"><span class="panel-icon alerts-icon"><i class="fa-solid fa-triangle-exclamation"></i></span><div><h3>Recent Alerts</h3><p>Automatically refreshed every 30 seconds</p></div></div><a href="logs.html" class="view-all-btn">Open Logs <i class="fa-solid fa-arrow-right"></i></a></div>
-      <div class="alert-list"><p>Loading alerts...</p></div>
-    </section>
-    <section class="panel">
-      <div class="panel-header"><div class="panel-title"><i class="fa-solid fa-circle-info"></i><div><h3>Investigate an Alert</h3><p>Review the underlying logs or run root cause analysis.</p></div></div></div>
-      <div class="rca-footer"><p>Alert entries are derived from error and warning log records; they are not yet a separate alert-management system.</p><div><a class="view-all-btn" href="logs.html">Search Logs</a> <a class="view-all-btn" href="rca.html">Analyze Incident</a></div></div>
-    </section>
-  </main>
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+
+        <a class="brand" href="index.html">
+            <div class="brand-icon">
+                <i class="fa-solid fa-layer-group"></i>
+            </div>
+
+            <div>
+                <h2>AI-RCA</h2>
+                <p>Smarter Logs<br>Healthier Systems</p>
+            </div>
+        </a>
+
+        <nav class="navigation" aria-label="Main navigation">
+
+            <a href="index.html" class="nav-link">
+                <i class="fa-solid fa-house"></i>
+                <span>Dashboard</span>
+            </a>
+
+            <a href="logs.html" class="nav-link">
+                <i class="fa-solid fa-list"></i>
+                <span>Logs</span>
+            </a>
+
+            <a href="rca.html" class="nav-link">
+                <i class="fa-solid fa-diagram-project"></i>
+                <span>RCA Analysis</span>
+            </a>
+
+            <a href="alerts.html" class="nav-link active">
+                <i class="fa-regular fa-bell"></i>
+                <span>Alerts</span>
+            </a>
+
+            <a href="reports.html" class="nav-link">
+                <i class="fa-regular fa-file-lines"></i>
+                <span>Reports</span>
+            </a>
+
+            <a href="settings.html" class="nav-link">
+                <i class="fa-solid fa-gear"></i>
+                <span>Settings</span>
+            </a>
+
+        </nav>
+
+        <div class="sidebar-footer">
+            <p class="tagline">“Turn logs<br>into solutions”</p>
+            <i class="fa-solid fa-brain footer-icon"></i>
+            <small>AI-RCA v1.0</small>
+        </div>
+
+    </aside>
+
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+
+        <!-- HEADER -->
+        <header class="topbar">
+
+            <div class="page-heading">
+                <h1><span>System</span> Alerts</h1>
+                <p>Real-time monitoring and intelligent alert management.</p>
+            </div>
+
+            <div class="header-actions">
+
+                <!-- NOTIFICATION BELL -->
+                <div class="notification-wrapper" style="position:relative;">
+
+                    <button
+                        class="icon-button"
+                        id="notificationBell"
+                        type="button"
+                        aria-label="Open notifications"
+                        aria-expanded="false"
+                        title="View notifications">
+
+                        <i class="fa-regular fa-bell"></i>
+
+                        <span
+                            class="notification-count"
+                            id="notificationCount"
+                            data-count="0">
+                            0
+                        </span>
+
+                    </button>
+
+                </div>
+
+                <!-- SYSTEM HEALTH -->
+                <a class="health-badge" href="service.html">
+                    <span class="health-dot"></span>
+                    System Health
+                </a>
+
+                <!-- PROFILE -->
+                <div class="profile">
+                    <div class="avatar">
+                        <i class="fa-solid fa-user"></i>
+                    </div>
+                    <span>Admin</span>
+                    <i class="fa-solid fa-chevron-down"></i>
+                </div>
+
+            </div>
+
+        </header>
+
+
+        <!-- WELCOME SECTION -->
+        <section class="dashboard-content">
+
+            <div class="welcome-panel">
+                <i class="fa-solid fa-bell"></i>
+
+                <h2>Alerts & Notifications</h2>
+
+                <p>
+                    Monitor application issues, track alert status,
+                    and manage incidents from one place.
+                </p>
+            </div>
+
+        </section>
+
+
+        <!-- ALERT OVERVIEW CARDS -->
+        <section class="alert-overview">
+
+            <div class="alert-stat-card total-alerts">
+
+                <div class="alert-stat-icon">
+                    <i class="fa-solid fa-bell"></i>
+                </div>
+
+                <div>
+                    <p>Total Alerts</p>
+                    <h2 id="totalAlertsCount">0</h2>
+                    <small>Latest alerts</small>
+                </div>
+
+            </div>
+
+
+            <div class="alert-stat-card new-alerts">
+
+                <div class="alert-stat-icon">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                </div>
+
+                <div>
+                    <p>New Alerts</p>
+                    <h2 id="newAlertsCount">0</h2>
+                    <small>Awaiting action</small>
+                </div>
+
+            </div>
+
+
+            <div class="alert-stat-card acknowledged-alerts">
+
+                <div class="alert-stat-icon">
+                    <i class="fa-solid fa-clock"></i>
+                </div>
+
+                <div>
+                    <p>Acknowledged</p>
+                    <h2 id="acknowledgedAlertsCount">0</h2>
+                    <small>Under investigation</small>
+                </div>
+
+            </div>
+
+
+            <div class="alert-stat-card resolved-alerts">
+
+                <div class="alert-stat-icon">
+                    <i class="fa-solid fa-circle-check"></i>
+                </div>
+
+                <div>
+                    <p>Resolved</p>
+                    <h2 id="resolvedAlertsCount">0</h2>
+                    <small>Successfully closed</small>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- RECENT ALERTS -->
+        <section class="panel">
+
+            <div class="panel-header">
+
+                <div class="panel-title">
+
+                    <span class="panel-icon alerts-icon">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </span>
+
+                    <div>
+                        <h3>Recent Alerts</h3>
+                        <p>
+                            Automatically refreshed every 30 seconds
+                        </p>
+                    </div>
+
+                </div>
+
+                <a href="logs.html" class="view-all-btn">
+                    Open Logs
+                    <i class="fa-solid fa-arrow-right"></i>
+                </a>
+
+            </div>
+
+            <div class="alert-list">
+                <p class="loading-message">Loading alerts...</p>
+            </div>
+
+        </section>
+
+
+        <!-- INVESTIGATION SECTION -->
+        <section class="panel">
+
+            <div class="panel-header">
+
+                <div class="panel-title">
+
+                    <span class="panel-icon purple-icon">
+                        <i class="fa-solid fa-magnifying-glass-chart"></i>
+                    </span>
+
+                    <div>
+                        <h3>Investigate an Alert</h3>
+                        <p>
+                            Identify the root cause and find recommended solutions.
+                        </p>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <div class="rca-footer">
+
+                <p>
+                    Review the underlying application logs or perform
+                    root cause analysis to investigate detected issues.
+                </p>
+
+                <div>
+                    <a class="view-all-btn" href="logs.html">
+                        <i class="fa-solid fa-list"></i>
+                        Search Logs
+                    </a>
+
+                    <a class="view-all-btn" href="rca.html">
+                        <i class="fa-solid fa-brain"></i>
+                        Analyze Incident
+                    </a>
+                </div>
+
+            </div>
+
+        </section>
+
+    </main>
+
 </div>
+
+
+<!-- JAVASCRIPT -->
 <script src="script.js"></script>
 <script src="dashboard-api.js"></script>
+<script src="alerts.js"></script>
+<script src="notifications.js"></script>
+
 </body>
 </html>
