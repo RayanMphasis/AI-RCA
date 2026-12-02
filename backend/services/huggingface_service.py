@@ -494,17 +494,34 @@ Recommendation:
 
 
 
-def clean_generated_text(text):
+def clean_generated_text(text, preserve_lines=False):
     """
     Remove unnecessary whitespace from model output.
+
+    With preserve_lines=True, line breaks are kept so numbered
+    step-by-step recommendations stay readable.
     """
 
     if text is None:
         return ""
 
-    return " ".join(
-        str(text).strip().split()
-    )
+    if not preserve_lines:
+        return " ".join(
+            str(text).strip().split()
+        )
+
+    lines = [
+        " ".join(line.split())
+        for line in str(text).strip().splitlines()
+    ]
+
+    cleaned = []
+    for line in lines:
+        if not line and (not cleaned or not cleaned[-1]):
+            continue
+        cleaned.append(line)
+
+    return "\n".join(cleaned).strip()
 
 def extract_evidence(log_context):
     text = log_context.lower()
@@ -1050,7 +1067,8 @@ Root Cause:
     )
 
     recommendation = clean_generated_text(
-        recommendation
+        recommendation,
+        preserve_lines=True
     )
 
     import re
@@ -1059,7 +1077,7 @@ Root Cause:
         r"^.*?(Root Cause Summary:|Resolution Steps:)",
         lambda m: m.group(1),
         recommendation,
-        flags=re.IGNORECASE
+        flags=re.IGNORECASE | re.DOTALL
     )
 
     for marker in [
@@ -1145,14 +1163,15 @@ Recommendation:
         print("=" * 70)
 
         recommendation = clean_generated_text(
-            recommendation
+            recommendation,
+            preserve_lines=True
         )
 
         recommendation = re.sub(
             r"^.*?(Root Cause Summary:|Resolution Steps:)",
             lambda m: m.group(1),
             recommendation,
-            flags=re.IGNORECASE
+            flags=re.IGNORECASE | re.DOTALL
         )
 
         for marker in [

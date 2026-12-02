@@ -86,6 +86,14 @@ def build_log_context(logs):
     return "\n".join(lines)
 
 
+def build_incident_context(incident):
+    return (
+        f"service={incident.service_name}; "
+        f"severity={incident.severity}; "
+        f"message={incident.root_cause}"
+    )
+
+
 def baseline_rca(incident, logs):
     service_label = str(incident.service_name or "service").strip()
     service_name_lower = service_label.lower()
@@ -129,9 +137,20 @@ def baseline_rca(incident, logs):
             )
 
         recommendation = (
-            f"Collect application logs for {service_label}, "
-            "check service health and dependencies, and "
-            "rerun RCA after logs become available."
+            "Resolution Steps:\n"
+            f"1. Check the health and recent error rate of {service_label}.\n"
+            f"2. Verify connectivity from {service_label} to its dependencies "
+            "(database, upstream APIs, message brokers).\n"
+            "3. Review recent deployments or configuration changes made "
+            "before the incident started.\n"
+            f"4. Collect application logs for {service_label} covering "
+            "the incident window.\n\n"
+            "Validation:\n"
+            "- Confirm the reported symptom no longer occurs.\n"
+            "- Rerun RCA once logs are available to verify the root cause.\n\n"
+            "Prevention:\n"
+            f"- Make sure {service_label} ships logs to the RCA pipeline.\n"
+            "- Add alerting on dependency latency and error rates."
         )
         confidence = 0.40
 
@@ -330,13 +349,18 @@ def analyze_incident(incident_id):
                 incident_id,
             )
 
-        if logs and should_use_huggingface_rca():
+        if should_use_huggingface_rca():
             print("\n" + "=" * 80)
             print("HUGGING FACE RCA ENABLED")
             print("=" * 80)
 
             try:
-                log_context = build_log_context(logs)
+                if logs:
+                    log_context = build_log_context(logs)
+                else:
+                    # No related logs: give the model the incident details
+                    # so it can still produce a step-by-step plan.
+                    log_context = build_incident_context(incident)
 
                 print(f"Generating RCA for incident {incident.id}")
                 print(f"Service: {incident.service_name}")
@@ -379,17 +403,11 @@ def analyze_incident(incident_id):
                 analysis_source = "rule-based"
                 model_name = "rule-based-fallback"
 
-        elif logs:
+        else:
             print("USE_HUGGINGFACE_RCA disabled")
             logger.info(
                 "Hugging Face RCA is disabled; using rule-based analysis "
                 "for incident %s.",
-                incident_id,
-            )
-        else:
-            logger.info(
-                "Hugging Face RCA skipped because incident %s has no "
-                "related logs.",
                 incident_id,
             )
 

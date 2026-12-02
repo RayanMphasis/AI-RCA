@@ -141,11 +141,16 @@ if (analyzeButton) {
 
       if (output) {
         output.hidden = false;
+        const escapeHtml = (value) => String(value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
         output.innerHTML = `
           <h4>Latest diagnosis</h4>
-          <p><strong>Root cause:</strong> ${report.root_cause || "Not available"}</p>
-          <p><strong>Confidence:</strong> ${report.confidence_score ?? "-"}</p>
-          <p><strong>Recommendation:</strong> ${report.recommendation || "No recommendation provided."}</p>
+          <p><strong>Root cause:</strong> ${escapeHtml(report.root_cause || "Not available")}</p>
+          <p><strong>Confidence:</strong> ${escapeHtml(report.confidence_score ?? "-")}</p>
+          <p><strong>Recommendation:</strong></p>
+          <div style="white-space: pre-line;">${escapeHtml(report.recommendation || "No recommendation provided.")}</div>
         `;
       }
 
