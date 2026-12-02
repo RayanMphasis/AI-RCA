@@ -33,34 +33,82 @@ function getLogs(payload) {
 
 // 1. Dashboard KPI cards
 async function loadDashboardSummary() {
-    try {
-        const payload = await fetchAPI("/dashboard");
-        const data = payload.data || {};
-        const summary = data.summary || {};
-        const severity = data.severity || {};
 
-        document.getElementById("totalLogs").textContent =
-            summary.total_logs ?? 0;
+ try {
 
-        document.getElementById("totalErrors").textContent =
-            (severity.critical || 0) + (severity.high || 0);
+  const payload = await fetchAPI("/dashboard");
 
-        document.getElementById("totalWarnings").textContent =
-            (severity.medium || 0) + (severity.low || 0);
+  const data = payload.data || {};
 
-        document.getElementById("totalFindings").textContent =
-            summary.total_reports ?? 0;
+  const summary = data.summary || {};
 
-        dashboardLogs = data.logs || [];
+  const logSeverity = data.log_severity || {};
 
-        document.getElementById("lastUpdated").textContent =
-            "Last updated: " + new Date().toLocaleTimeString();
+  document.getElementById("totalLogs").textContent =
+   summary.total_logs ?? 0;
 
-        renderRCA(data.reports || []);
+  document.getElementById("totalErrors").textContent =
+   (logSeverity.error || 0) +
+   (logSeverity.critical || 0);
 
-    } catch (error) {
-        console.error("Dashboard summary error:", error);
-    }
+  document.getElementById("totalWarnings").textContent =
+   logSeverity.warning || 0;
+
+  document.getElementById("totalFindings").textContent =
+   summary.total_reports ?? 0;
+
+  // LOG FREQUENCY CARD
+  try {
+
+   const analytics =
+    await fetchAPI("/analytics/log-frequency");
+
+   const todayLogsElement =
+    document.getElementById("todayLogs");
+
+   const infoElement =
+    document.getElementById("logFrequencyInfo");
+
+   if (todayLogsElement) {
+
+    todayLogsElement.textContent =
+     analytics.today_logs ?? 0;
+
+   }
+
+   if (infoElement) {
+
+    infoElement.textContent =
+        `Last Hour: ${analytics.last_hour_logs ?? 0} | Peak Hour: ${analytics.peak_hour ?? "--"}:00 Hrs`;
+
+}
+
+  } catch (analyticsError) {
+
+   console.error(
+    "Analytics load failed:",
+    analyticsError
+   );
+
+  }
+
+  dashboardLogs = data.logs || [];
+
+  document.getElementById("lastUpdated").textContent =
+   "Last updated: " +
+   new Date().toLocaleTimeString();
+
+  renderRCA(data.reports || []);
+
+ } catch (error) {
+
+  console.error(
+   "Dashboard summary error:",
+   error
+  );
+
+ }
+
 }
 
 // 2. Log Level Trend
@@ -512,9 +560,76 @@ async function refreshDashboard() {
     }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-    document.getElementById("refreshDashboard")
-        ?.addEventListener("click", refreshDashboard);
+async function loadAIIncidentIntelligence() {
 
-    refreshDashboard();
+    try {
+
+        const data = await fetchAPI(
+            "/logs/latest-error"
+        );
+
+        document.getElementById("aiSeverity").textContent =
+            data.severity || "--";
+
+        document.getElementById("aiService").textContent =
+            data.service_name || "--";
+
+        document.getElementById("aiIssue").textContent =
+            data.message || "--";
+
+        document.getElementById("aiSource").textContent =
+            data.source || "NEW";
+
+        document.getElementById("aiSimilarity").textContent =
+            data.similarity_score
+                ? `${Math.round(data.similarity_score)}%`
+                : "--";
+
+        document.getElementById("aiRecommendation").textContent =
+            data.recommendation || "--";
+
+    } catch (error) {
+
+        console.error(
+            "AI Intelligence panel error:",
+            error
+        );
+
+    }
+
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+
+ document.getElementById("refreshDashboard")
+ ?.addEventListener("click", refreshDashboard);
+
+ refreshDashboard();
+
+ loadAIIncidentIntelligence();
+
 });
+
+
+async function loadLogFrequencyBanner() {
+
+    try {
+
+        const analytics = await fetchAPI(
+            "/analytics/log-frequency"
+        );
+
+        document.getElementById(
+    "logFrequencyBanner"
+).textContent =
+    `📊 Today: ${analytics.today_logs} logs | Last Hour: ${analytics.last_hour_logs} | Peak Hour: ${analytics.peak_hour}:00`;
+    } catch (error) {
+
+        console.error(
+            "Log frequency banner error:",
+            error
+        );
+
+    }
+
+}

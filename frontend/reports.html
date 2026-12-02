@@ -1,49 +1,207 @@
+
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AI-RCA | RCA Analysis</title>
+
+  <title>AI-RCA | Reports</title>
+
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css">
-      <link rel="stylesheet"
-href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+
+  <link rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 </head>
+
 <body>
+
 <div class="dashboard">
+
+  <!-- SIDEBAR -->
   <aside class="sidebar">
-    <a class="brand" href="index.html"><div class="brand-icon"><i class="fa-solid fa-layer-group"></i></div><div><h2>AI-RCA</h2><p>Smarter Logs<br>Healthier Systems</p></div></a>
-    <nav class="navigation">
-      <a href="index.html" class="nav-link"><i class="fa-solid fa-house"></i><span>Dashboard</span></a>
-      <a href="logs.html" class="nav-link"><i class="fa-solid fa-list"></i><span>Logs</span></a>
-      <a href="rca.html" class="nav-link"><i class="fa-solid fa-diagram-project"></i><span>RCA Analysis</span></a>
-      <!-- <a href="service.html" class="nav-link"><i class="fa-solid fa-server"></i><span>Services</span></a>
-      <a href="alerts.html" class="nav-link"><i class="fa-regular fa-bell"></i><span>Alerts</span></a> -->
-      <a href="reports.html" class="nav-link active"><i class="fa-regular fa-file-lines"></i><span>Reports</span></a>
-      <a href="settings.html" class="nav-link"><i class="fa-solid fa-gear"></i><span>Settings</span></a>
+
+    <a class="brand" href="index.html">
+      <div class="brand-icon">
+        <i class="fa-solid fa-layer-group"></i>
+      </div>
+
+      <div>
+        <h2>AI-RCA</h2>
+        <p>Smarter Logs<br>Healthier Systems</p>
+      </div>
+    </a>
+
+    <nav class="navigation" aria-label="Main navigation">
+
+      <a href="index.html" class="nav-link">
+        <i class="fa-solid fa-house"></i>
+        <span>Dashboard</span>
+      </a>
+
+      <a href="logs.html" class="nav-link">
+        <i class="fa-solid fa-list"></i>
+        <span>Logs</span>
+      </a>
+
+      <a href="rca.html" class="nav-link">
+        <i class="fa-solid fa-diagram-project"></i>
+        <span>RCA Analysis</span>
+      </a>
+
+      <a href="alerts.html" class="nav-link">
+        <i class="fa-regular fa-bell"></i>
+        <span>Alerts</span>
+      </a>
+
+      <a href="reports.html" class="nav-link active">
+        <i class="fa-regular fa-file-lines"></i>
+        <span>Reports</span>
+      </a>
+
+      <a href="settings.html" class="nav-link">
+        <i class="fa-solid fa-gear"></i>
+        <span>Settings</span>
+      </a>
+
     </nav>
-    <div class="sidebar-footer"><p class="tagline">“Turn logs<br>into solutions”</p><i class="fa-solid fa-brain footer-icon"></i><small>AI-RCA v1.0</small></div>
+
+    <div class="sidebar-footer">
+      <p class="tagline">
+        “Turn logs<br>into solutions”
+      </p>
+
+      <i class="fa-solid fa-brain footer-icon"></i>
+
+      <small>AI-RCA v1.0</small>
+    </div>
+
   </aside>
+
+
+  <!-- MAIN CONTENT -->
   <main class="main-content">
+
+    <!-- TOPBAR -->
     <header class="topbar">
-      <div class="page-heading"><h1><span>AI-Powered</span> reports</h1><p>Investigate incidents and identify possible root causes.</p></div>
-      <div class="header-actions"><a class="health-badge" href="service.html"><span class="health-dot"></span>System Health</a><a class="icon-button" href="alerts.html" aria-label="Notifications"><i class="fa-regular fa-bell"></i></a><div class="profile"><div class="avatar"><i class="fa-solid fa-user"></i></div><span>Admin</span><i class="fa-solid fa-chevron-down"></i></div></div>
+
+      <div class="page-heading">
+        <h1>
+          <span>AI-Powered</span> Reports
+        </h1>
+
+        <p>
+          Investigate incidents and identify possible root causes.
+        </p>
+      </div>
+
+      <div class="header-actions">
+
+        <!-- NOTIFICATION BELL -->
+        <div class="notification-wrapper">
+
+          <button
+            class="icon-button"
+            id="notificationBell"
+            type="button"
+            aria-label="Open notifications"
+            title="View alerts"
+            onclick="window.location.href='alerts.html'">
+
+            <i class="fa-regular fa-bell"></i>
+
+            <span
+              class="notification-count"
+              id="notificationCount"
+              data-count="0">
+              0
+            </span>
+
+          </button>
+
+        </div>
+
+        <!-- PROFILE -->
+        <div class="profile">
+
+          <div class="avatar">
+            <i class="fa-solid fa-user"></i>
+          </div>
+
+          <span>Admin</span>
+
+          <i class="fa-solid fa-chevron-down"></i>
+
+        </div>
+
+      </div>
+
     </header>
-    <input
-id="message"
-type="text"
-placeholder="Enter log ID"
-/>
-
-<button type="button" id="generateReportBtn"><i class="fa-solid fa-file-pdf"></i> Generate Report</button>
-
-<div id="generatedReportContainer" class="report-container"></div>
-
-<div id="reportContainer" class="report-container"></div>
 
 
+    <!-- REPORT GENERATION -->
+    <section class="panel">
+
+      <div class="panel-header">
+
+        <div class="panel-title">
+
+          <span class="panel-icon">
+            <i class="fa-solid fa-file-pdf"></i>
+          </span>
+
+          <div>
+            <h3>Generate RCA Report</h3>
+            <p>Generate a report using the incident log ID.</p>
+          </div>
+
+        </div>
+
+      </div>
+
+      <div class="rca-cause-card">
+
+        <label for="message">Enter Log ID</label>
+
+        <input
+          id="message"
+          type="text"
+          placeholder="Enter log ID">
+
+        <button
+          type="button"
+          id="generateReportBtn"
+          class="analyze-button">
+
+          <i class="fa-solid fa-file-pdf"></i>
+          Generate Report
+
+        </button>
+
+      </div>
+
+      <div
+        id="generatedReportContainer"
+        class="report-container">
+      </div>
+
+      <div
+        id="reportContainer"
+        class="report-container">
+      </div>
+
+    </section>
+
+  </main>
+
+</div>
+
+
+<!-- JAVASCRIPT -->
 <script src="script-v2.js"></script>
 <script src="reports.js"></script>
+<script src="notifications.js"></script>
 
+<script src="notifications.js"></script>
 </body>
 </html>

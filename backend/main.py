@@ -1,13 +1,15 @@
-
 import logging
+from datetime import datetime
 from dotenv import load_dotenv
+from sqlalchemy import text
+from rapidfuzz import fuzz
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from database import SessionLocal, engine, init_db
-from db_models import Log, Report
+from db_models import Alert, Log, Report
 
 from services.app_logger import logger
 from services.rca_service import analyze_incident
@@ -48,15 +50,12 @@ from services.recommendation_service import (
 from services.summary_service import get_summary
 
 
-
-
 load_dotenv()
 
 # -------------------------------------------------------------------
 # Logging configuration
 # -------------------------------------------------------------------
 
-# Use the centralized application logger
 logger = logging.getLogger("AI-RCA")
 
 
@@ -232,6 +231,7 @@ def get_incident_logs(
         }
     )
 
+
 @app.post(
     "/incidents/{incident_id}/analyze",
     tags=["RCA"]
@@ -240,8 +240,9 @@ def analyze_incident_endpoint(
     incident_id: int
 ):
     logger.info(
-    f"RCA started for incident {incident_id}"
-)
+        f"RCA started for incident {incident_id}"
+    )
+
     try:
         result = analyze_incident(
             incident_id
@@ -254,6 +255,7 @@ def analyze_incident_endpoint(
             status_code=404,
             detail=str(error)
         ) from error
+
 
 # -------------------------------------------------------------------
 # Incident summary endpoints
@@ -319,8 +321,9 @@ def severity_summary():
 # -------------------------------------------------------------------
 
 @app.get("/logs", tags=["Logs"])
-def read_logs(limit: int | None = Query(None, ge=1, le=10000)):
-
+def read_logs(
+    limit: int | None = Query(None, ge=1, le=10000)
+):
     logger.info(
         "Logs API called"
     )
@@ -363,11 +366,135 @@ def log_summary():
 # Alert endpoints
 # -------------------------------------------------------------------
 
-@app.get("/alerts", tags=["Alerts"])
-def alerts():
-    return success_response(
-        get_alert()
-    )
+@app.get("/alerts/database", tags=["Alerts"])
+def get_database_alerts():
+    db = SessionLocal()
+
+    try:
+        alerts = (
+            db.query(Alert)
+            .order_by(Alert.created_at.desc())
+            .limit(60)
+            .all()
+        )
+
+        result = []
+
+        for alert in alerts:
+            result.append({
+                "id": alert.id,
+                "log_id": alert.log_id,
+                "title": f"{alert.severity} Alert - {alert.service_name}",
+                "severity": alert.severity,
+                "message": alert.message,
+                "status": alert.status,
+                "email_status": alert.email_status,
+                "teams_status": alert.teams_status,
+                "ntfy_status": alert.ntfy_status,
+                "ntfy_attempts": alert.ntfy_attempts,
+                "ntfy_error": alert.ntfy_error,
+                "created_at": (
+                    alert.created_at.isoformat()
+                    if alert.created_at else None
+                )
+            })
+
+        return success_response(result)
+
+    finally:
+        db.close()
+
+
+# -------------------------------------------------------------------
+# Alert management endpoints
+# -------------------------------------------------------------------
+
+@app.patch(
+    "/alerts/{alert_id}/acknowledge",
+    tags=["Alerts"]
+)
+def acknowledge_alert(alert_id: int):
+    db = SessionLocal()
+
+    try:
+        alert = (
+            db.query(Alert)
+            .filter(Alert.id == alert_id)
+            .first()
+        )
+
+        if alert is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Alert not found"
+            )
+
+        if alert.status == "RESOLVED":
+            raise HTTPException(
+                status_code=400,
+                detail="Resolved alert cannot be acknowledged"
+            )
+
+        if alert.status == "NEW":
+            alert.status = "ACKNOWLEDGED"
+            alert.acknowledged_at = datetime.now()
+
+            db.commit()
+            db.refresh(alert)
+
+        return success_response({
+            "id": alert.id,
+            "status": alert.status,
+            "message": "Alert acknowledged successfully"
+        })
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
+
+
+@app.patch(
+    "/alerts/{alert_id}/resolve",
+    tags=["Alerts"]
+)
+def resolve_alert(alert_id: int):
+    db = SessionLocal()
+
+    try:
+        alert = (
+            db.query(Alert)
+            .filter(Alert.id == alert_id)
+            .first()
+        )
+
+        if alert is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Alert not found"
+            )
+
+        if alert.status != "RESOLVED":
+            alert.status = "RESOLVED"
+            alert.resolved_at = datetime.now()
+
+            db.commit()
+            db.refresh(alert)
+
+        return success_response({
+            "id": alert.id,
+            "status": alert.status,
+            "message": "Alert resolved successfully"
+        })
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
 
 
 # -------------------------------------------------------------------
@@ -413,6 +540,7 @@ def create_recommendation(
 # -------------------------------------------------------------------
 # Report endpoints
 # -------------------------------------------------------------------
+
 @app.get(
     "/reports",
     tags=["Reports"]
@@ -423,6 +551,8 @@ def reports():
             "reports": get_reports()
         }
     )
+
+
 @app.post(
     "/reports",
     status_code=201,
@@ -453,7 +583,6 @@ def generate_report_from_log(
     db = SessionLocal()
 
     try:
-
         log = db.get(Log, log_id)
 
         if log is None:
@@ -515,7 +644,11 @@ def generate_report_from_log(
 
     finally:
         db.close()
-    
+
+
+# -------------------------------------------------------------------
+# Anomaly detection endpoint
+# -------------------------------------------------------------------
 
 @app.post(
     "/anomalies/detect",
@@ -538,6 +671,9 @@ def run_anomaly_detection():
     )
 
 
+# -------------------------------------------------------------------
+# Dashboard endpoint
+# -------------------------------------------------------------------
 
 @app.get("/dashboard", tags=["Dashboard"])
 def dashboard():
@@ -546,7 +682,8 @@ def dashboard():
     reports = get_reports()
     recommendations = get_recommendations()
 
-    severity_counts = {
+    # Count incident severity separately
+    incident_counts = {
         "critical": 0,
         "high": 0,
         "medium": 0,
@@ -556,45 +693,85 @@ def dashboard():
     for incident in incidents:
         severity = str(
             incident.get("severity", "")
-        ).lower()
+        ).strip().lower()
 
-        if severity in severity_counts:
-            severity_counts[severity] += 1
+        if severity in incident_counts:
+            incident_counts[severity] += 1
+
+    # Count actual log severity
+    log_counts = {
+        "error": 0,
+        "warning": 0,
+        "info": 0,
+        "critical": 0
+    }
+
+    for log in logs:
+        if isinstance(log, dict):
+            level = log.get(
+                "level",
+                log.get(
+                    "severity",
+                    log.get("log_level", "")
+                )
+            )
+        else:
+            level = getattr(
+                log,
+                "level",
+                getattr(
+                    log,
+                    "severity",
+                    getattr(log, "log_level", "")
+                )
+            )
+
+        level = str(level).strip().upper()
+
+        if level == "ERROR":
+            log_counts["error"] += 1
+
+        elif level == "CRITICAL":
+            log_counts["critical"] += 1
+
+        elif level in ("WARNING", "WARN"):
+            log_counts["warning"] += 1
+
+        elif level == "INFO":
+            log_counts["info"] += 1
 
     summary_data = {
         "total_incidents": len(incidents),
         "total_logs": len(logs),
         "total_reports": len(reports),
-        "total_recommendations": len(
-            recommendations
+        "total_recommendations": len(recommendations),
+        "total_errors": (
+            log_counts["error"] + log_counts["critical"]
         ),
-        "critical_severity": (
-            severity_counts["critical"]
-        ),
-        "high_severity": severity_counts["high"],
-        "medium_severity": (
-            severity_counts["medium"]
-        ),
-        "low_severity": severity_counts["low"]
+        "total_warnings": log_counts["warning"],
+        "total_info": log_counts["info"],
+        "critical_severity": incident_counts["critical"],
+        "high_severity": incident_counts["high"],
+        "medium_severity": incident_counts["medium"],
+        "low_severity": incident_counts["low"]
     }
 
-    return success_response(
-        {
-            "summary": summary_data,
-            "severity": severity_counts,
-            "status": {
-                "system": "running",
-                "rca_engine": "active",
-                "database": engine.dialect.name,
-                "log_monitoring": "active"
-            },
-            "alerts": get_alert(),
-            "incidents": incidents,
-            "recommendations": recommendations,
-            "reports": reports,
-            "logs": logs
-        }
-    )
+    return success_response({
+        "summary": summary_data,
+        "severity": incident_counts,
+        "log_severity": log_counts,
+        "status": {
+            "system": "running",
+            "rca_engine": "active",
+            "database": engine.dialect.name,
+            "log_monitoring": "active"
+        },
+        "alerts": get_alert(),
+        "incidents": incidents,
+        "recommendations": recommendations,
+        "reports": reports,
+        "logs": logs
+    })
 
 
 # -------------------------------------------------------------------
@@ -615,10 +792,173 @@ for route in app.routes:
     )
 
 
+# -------------------------------------------------------------------
+# Log Frequency Analytics
+# -------------------------------------------------------------------
+
+@app.get("/analytics/log-frequency", tags=["Analytics"])
+def log_frequency():
+
+    db = SessionLocal()
+
+    try:
+
+        today_logs = db.execute(text("""
+            SELECT COUNT(*)
+            FROM logs
+            WHERE DATE(timestamp) = CURDATE()
+        """)).scalar()
+
+        last_hour_logs = db.execute(text("""
+            SELECT COUNT(*)
+            FROM logs
+            WHERE timestamp >= NOW() - INTERVAL 1 HOUR
+        """)).scalar()
+
+        peak_hour = db.execute(text("""
+            SELECT
+                HOUR(timestamp) AS hour,
+                COUNT(*) AS total_logs
+            FROM logs
+            GROUP BY HOUR(timestamp)
+            ORDER BY total_logs DESC
+            LIMIT 1
+        """)).fetchone()
+
+        return {
+            "today_logs": today_logs,
+            "last_hour_logs": last_hour_logs,
+            "peak_hour": peak_hour.hour if peak_hour else None,
+            "peak_count": peak_hour.total_logs if peak_hour else 0
+        }
+
+    finally:
+        db.close()
+
+# -------------------------------------------------------------------
+# Latest Error Log
+# -------------------------------------------------------------------
+
+@app.get("/logs/latest-error")
+def get_latest_error_log():
+
+    db = SessionLocal()
+
+    try:
+
+        latest_log = db.execute(text("""
+            SELECT
+                id,
+                severity,
+                service_name,
+                message,
+                timestamp
+            FROM logs
+            WHERE severity IN ('ERROR', 'CRITICAL')
+            ORDER BY timestamp DESC
+            LIMIT 1
+        """)).fetchone()
+
+        if not latest_log:
+            return {
+                "message": "No ERROR or CRITICAL logs found"
+            }
+
+        message = str(latest_log.message).lower()
+        reports = db.execute(text("""
+            SELECT
+                root_cause,
+                recommendation
+            FROM reports
+        """)).fetchall()
+
+        best_match = None
+        best_score = 0
+
+        for report in reports:
+
+            report_text = str(report.root_cause).lower()
+
+            score = fuzz.ratio(
+                message,
+                report_text
+            )
+
+            if score > best_score:
+
+                best_score = score
+                best_match = report
+                print("BEST SCORE =", best_score)
+            if best_match and best_score >= 50:
+            
+
+                return {
+
+                    "id": latest_log.id,
+
+                    "severity": latest_log.severity,
+
+                    "service_name": latest_log.service_name,
+
+                    "message": latest_log.message,
+
+                    "timestamp": str(latest_log.timestamp),
+
+                    "root_cause": best_match.root_cause,
+
+                    "recommendation": best_match.recommendation,
+
+                    "similarity_score": best_score,
+
+                    "source": "HISTORY"
+
+                }
 
 
+        root_cause = "Unknown issue detected"
 
+        recommendation = "Review application logs"
 
+        if "timeout" in message:
 
+            root_cause = (
+                "Payment service connection timeout detected"
+            )
 
+            recommendation = (
+                "Verify payment service health, "
+                "network connectivity, API endpoint "
+                "availability and timeout configuration"
+            )
 
+        elif "database" in message:
+
+            root_cause = (
+                "Database connectivity issue detected"
+            )
+
+            recommendation = (
+                "Check database availability and "
+                "connection pool configuration"
+            )
+
+        return {
+
+            "id": latest_log.id,
+
+            "severity": latest_log.severity,
+
+            "service_name": latest_log.service_name,
+
+            "message": latest_log.message,
+
+            "timestamp": str(latest_log.timestamp),
+
+            "root_cause": root_cause,
+
+            "recommendation": recommendation
+
+        }
+
+    finally:
+        db.close()

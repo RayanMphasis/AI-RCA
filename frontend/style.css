@@ -1397,3 +1397,343 @@ a:focus-visible {
 .report-field span {
   word-break: break-word;
 }
+
+
+
+
+/* =====================================================
+   AI-RCA — PRODUCTION ALERT MANAGEMENT DESIGN
+   Scoped to alert components to protect other pages
+===================================================== */
+
+.alert-list {
+    display: grid;
+    gap: 16px;
+    margin-top: 22px;
+}
+
+/* Alert card */
+
+.alert-item {
+    display: grid;
+    grid-template-columns: 5px minmax(0, 1fr);
+    gap: 12px 17px;
+    position: relative;
+    padding: 20px 22px;
+    border: 1px solid #e2e8f0;
+    border-radius: 15px;
+    background: #ffffff;
+    box-shadow: 0 3px 12px rgb(15 23 42 / 4%);
+    transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.alert-item > .alert-actions {
+    grid-column: 2;
+    width: 100%;
+    min-width: 0;
+}
+
+.alert-actions span {
+    width: fit-content;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.alert-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 9px 24px rgb(15 23 42 / 9%);
+}
+
+/* Severity indicator */
+
+.alert-indicator {
+    width: 5px;
+    min-height: 100%;
+    border-radius: 10px;
+    background: #94a3b8;
+}
+
+.alert-indicator.alert-red {
+    background: #dc2626;
+    box-shadow: 0 0 10px rgb(220 38 38 / 18%);
+}
+
+.alert-indicator.alert-orange {
+    background: #d97706;
+}
+
+.alert-indicator.alert-green {
+    background: #16a34a;
+}
+
+/* Alert content */
+
+.alert-item > div {
+    min-width: 0;
+}
+
+.alert-item strong {
+    display: block;
+    margin-bottom: 8px;
+    color: #172033;
+    font-size: 15px;
+    font-weight: 750;
+    line-height: 1.5;
+}
+
+.alert-item p {
+    margin: 6px 0;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+/* Alert status */
+
+.alert-item .alert-current-status {
+    display: inline-flex;
+    width: fit-content;
+    margin-top: 8px;
+    margin-bottom: 5px;
+    padding: 6px 11px;
+    border: 1px solid #e2e8f0;
+    border-radius: 7px;
+    background: #f8fafc;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+/* Mobile notification status */
+
+.alert-item .alert-notification-status {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 9px;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+/* Action buttons */
+
+.alert-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.alert-actions button {
+    min-width: 112px;
+    padding: 9px 16px !important;
+    border: 0 !important;
+    border-radius: 8px !important;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.alert-actions button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 12px rgb(15 23 42 / 15%);
+}
+
+.alert-actions button:disabled {
+    opacity: 0.65;
+    cursor: wait;
+    transform: none;
+}
+
+/* Resolved message */
+
+.alert-actions span {
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #ecfdf3;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+/* Empty and error states */
+
+.alert-item.alert-empty,
+.alert-item.alert-error {
+    display: block;
+    padding: 24px;
+    text-align: center;
+}
+
+.alert-item.alert-empty {
+    background: #f8fafc;
+}
+
+.alert-item.alert-error {
+    border-color: #fecaca;
+    background: #fff7f7;
+}
+
+/* Responsive alerts */
+
+@media (max-width: 600px) {
+    .alert-item {
+        gap: 12px;
+        padding: 15px;
+    }
+
+    .alert-actions {
+        gap: 8px;
+    }
+
+    .alert-actions button {
+        flex: 1;
+        min-width: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .alert-item,
+    .alert-actions button {
+        transition: none;
+    }
+}
+
+
+/* ==========================================
+   ALERT OVERVIEW — ENTERPRISE DASHBOARD
+========================================== */
+
+.alert-overview {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+    margin: 22px 0 26px;
+}
+
+.alert-stat-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+    padding: 23px 20px;
+    border: 1px solid #e8eaf2;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 0 5px 18px rgba(25, 35, 60, 0.05);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    overflow: hidden;
+}
+
+.alert-stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 25px rgba(25, 35, 60, 0.10);
+}
+
+.alert-stat-card::after {
+    content: "";
+    position: absolute;
+    width: 4px;
+    height: 65%;
+    left: 0;
+    top: 17%;
+    border-radius: 0 5px 5px 0;
+}
+
+.alert-stat-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    font-size: 21px;
+}
+
+.alert-stat-card p {
+    margin: 0 0 7px;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.alert-stat-card h2 {
+    margin: 0 0 5px;
+    color: #172033;
+    font-size: 29px;
+    font-weight: 800;
+}
+
+.alert-stat-card small {
+    color: #94a3b8;
+    font-size: 11px;
+}
+
+/* Total alerts */
+
+.total-alerts::after {
+    background: #6366f1;
+}
+
+.total-alerts .alert-stat-icon {
+    color: #6366f1;
+    background: #eef2ff;
+}
+
+/* New alerts */
+
+.new-alerts::after {
+    background: #ef4444;
+}
+
+.new-alerts .alert-stat-icon {
+    color: #dc2626;
+    background: #fef2f2;
+}
+
+/* Acknowledged alerts */
+
+.acknowledged-alerts::after {
+    background: #f59e0b;
+}
+
+.acknowledged-alerts .alert-stat-icon {
+    color: #d97706;
+    background: #fffbeb;
+}
+
+/* Resolved alerts */
+
+.resolved-alerts::after {
+    background: #16a34a;
+}
+
+.resolved-alerts .alert-stat-icon {
+    color: #16a34a;
+    background: #ecfdf3;
+}
+
+/* Responsive layout */
+
+@media (max-width: 1100px) {
+    .alert-overview {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 550px) {
+    .alert-overview {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    .alert-stat-card {
+        padding: 18px;
+    }
+}
+
+
