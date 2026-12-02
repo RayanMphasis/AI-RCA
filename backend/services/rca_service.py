@@ -299,23 +299,47 @@ def analyze_incident(
                 Report.generated_at.desc()
             )
         )
+        existing_report = db.scalar(
+            select(Report)
+            .where(
+                Report.incident_id == incident_id
+            )
+            .order_by(
+                Report.generated_at.desc()
+            )
+        )
 
         if existing_report is not None:
-            return {
-                "message": (
-                    "An RCA report already exists "
-                    "for this incident"
-                ),
-                "analysis_source": (
+
+            model_name = (
+                existing_report.model_name or ""
+            )
+
+            source_mapping = {
+                "canonical-rule-engine":
+                    "canonical-engine",
+
+                "rule-based-fallback":
+                    "rule-based"
+            }
+
+            analysis_source = (
+                source_mapping.get(
+                    model_name,
                     "hugging-face"
-                    if existing_report.model_name
-                    == "google/flan-t5-small"
-                    else "rule-based"
-                ),
-                "logs_analyzed": 0,
-                "report": serialize_report(
-                    existing_report
                 )
+            )
+
+            return {
+                "message":
+                    "An RCA report already exists for this incident",
+                "analysis_source":
+                    analysis_source,
+                "logs_analyzed": 0,
+                "report":
+                    serialize_report(
+                        existing_report
+                    )
             }
 
         logs = get_related_logs(
