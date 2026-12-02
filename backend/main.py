@@ -347,6 +347,73 @@ def create_log(
         log.model_dump()
     )
 
+    try:
+        severity = str(
+            created_log.get(
+                "severity",
+                ""
+            )
+        ).upper()
+
+        status_code = (
+            created_log.get(
+                "status_code"
+            ) or 0
+        )
+
+        incident_id = (
+            created_log.get(
+                "incident_id"
+            )
+        )
+
+        if (
+            incident_id
+            and (
+                severity in {
+                    "ERROR",
+                    "CRITICAL",
+                    "HIGH"
+                }
+                or status_code >= 500
+            )
+        ):
+            logger.info(
+                f"Auto-triggering RCA for "
+                f"incident {incident_id}"
+            )
+
+            result = analyze_incident(
+                incident_id
+            )
+
+            logger.info(
+                f"Auto RCA completed for "
+                f"incident {incident_id}"
+            )
+
+            logger.info(
+                f"Analysis Source: "
+                f"{result.get('analysis_source')}"
+            )
+
+            logger.info(
+                f"Report ID: "
+                f"{result.get('report', {}).get('id')}"
+            )
+
+            logger.info(
+                "Auto RCA Result | "
+                f"Incident={incident_id} | "
+                f"Source={result.get('analysis_source')} | "
+                f"ReportID={result.get('report', {}).get('id')}"
+            )
+
+    except Exception:
+        logger.exception(
+            "Automatic RCA generation failed"
+        )
+
     return success_response(
         {
             "message": "Log created successfully",

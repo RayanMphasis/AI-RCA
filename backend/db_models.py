@@ -1,3 +1,4 @@
+
 from datetime import datetime, timezone
 
 from sqlalchemy import (
@@ -168,10 +169,11 @@ class Report(Base):
         primary_key=True,
         index=True
     )
+
     log_id = Column(
-    Integer,
-    nullable=True,
-    index=True
+        Integer,
+        nullable=True,
+        index=True
     )
 
     incident_id = Column(
@@ -218,8 +220,13 @@ class Report(Base):
     )
 
     category = Column(
-    String(50),
-    nullable=True
+        String(50),
+        nullable=True
+    )
+
+    evidence_signature = Column(
+        String(500),
+        nullable=True
     )
 
 
@@ -292,12 +299,38 @@ class Alert(Base):
         nullable=True
     )
 
-    email_error = Column(Text, nullable=True)
-    teams_error = Column(Text, nullable=True)
+    email_error = Column(
+        Text,
+        nullable=True
+    )
 
-    email_attempts = Column(Integer, default=0)
-    teams_attempts = Column(Integer, default=0)
+    teams_error = Column(
+        Text,
+        nullable=True
+    )
 
-    ntfy_status = Column(String(20), default="PENDING", nullable=False)
-    ntfy_error = Column(Text, nullable=True)
-    ntfy_attempts = Column(Integer, default=0)
+    email_attempts = Column(
+        Integer,
+        default=0
+    )
+
+    teams_attempts = Column(
+        Integer,
+        default=0
+    )
+
+    ntfy_status = Column(
+        String(20),
+        default="PENDING",
+        nullable=False
+    )
+
+    ntfy_error = Column(
+        Text,
+        nullable=True
+    )
+
+    ntfy_attempts = Column(
+        Integer,
+        default=0
+    )
