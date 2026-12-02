@@ -221,3 +221,8 @@ class Report(Base):
     String(50),
     nullable=True
     )
+
+    evidence_signature = Column(
+        String(500),
+        nullable=True
+    )

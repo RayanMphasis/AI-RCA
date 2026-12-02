@@ -7,7 +7,8 @@ from database import SessionLocal
 from db_models import Incident, Log, Report
 from services.huggingface_service import (
     generate_huggingface_rca,
-    should_use_huggingface_rca
+    should_use_huggingface_rca,
+    extract_evidence
 )
 
 
@@ -49,6 +50,23 @@ def get_incident_or_raise(
         )
 
     return incident
+
+def find_historical_rca(
+    db,
+    evidence_signature
+):
+    return db.scalar(
+        select(Report)
+        .where(
+            Report.evidence_signature == evidence_signature
+            )
+        .where(
+            Report.model_name != "historical-rca-cache"
+        )
+        .order_by(
+            Report.confidence_score.desc()
+        )
+    )
 
 
 def get_related_logs(
@@ -346,6 +364,69 @@ def analyze_incident(
             db,
             incident_id
         )
+        evidence_signature = None
+        if logs:
+            log_context = build_log_context(
+                logs
+                )
+            evidence = extract_evidence(
+                log_context
+                )
+            print("\nLOG CONTEXT")
+            print(log_context)
+            print("\nEVIDENCE")
+            print(evidence)
+            evidence_signature = ",".join(
+                sorted(evidence)
+                )
+            baseline_analysis = baseline_rca(
+                incident,
+                logs
+            )
+            analysis = baseline_analysis
+            analysis_source = "rule-based"
+            model_name = "rule-based-fallback"
+            historical_report = (
+                find_historical_rca(
+                    db,
+                    evidence_signature
+                    )
+                )
+            if historical_report:
+                logger.info(
+                    f"Historical RCA match found "
+                    f"for signature "
+                    f"{evidence_signature}"
+                )
+            analysis = {
+                "alert": baseline_analysis["alert"],
+                "severity": baseline_analysis["severity"],
+                "root_cause": historical_report.root_cause,
+                "recommendation": historical_report.recommendation,
+                "confidence_score": historical_report.confidence_score
+            }
+            analysis_source = "historical-match"
+            model_name = "historical-rca-cache"
+            report = Report(
+                incident_id=incident.id,
+                alert=analysis["alert"],
+                severity=analysis["severity"],
+                root_cause=analysis["root_cause"],
+                recommendation=analysis["recommendation"],
+                confidence_score=analysis["confidence_score"],
+                model_name=model_name,
+                evidence_signature=evidence_signature
+            )
+            db.add(report)
+            db.commit()
+            db.refresh(report)
+            return {
+                "message": "Historical RCA reused",
+                "analysis_source": analysis_source,
+                "logs_analyzed": len(logs),
+                "report": serialize_report(report)
+            }
+
 
         # Do not create artificial logs.
         if not logs:
@@ -354,16 +435,6 @@ def analyze_incident(
                 "Generating RCA using incident details only.",
                 incident_id
             )
-
-        # Prepare rule-based analysis.
-        baseline_analysis = baseline_rca(
-            incident,
-            logs
-        )
-
-        analysis = baseline_analysis
-        analysis_source = "rule-based"
-        model_name = "rule-based-fallback"
 
         # Use Hugging Face only when actual logs are available.
         if logs and should_use_huggingface_rca():
@@ -477,13 +548,10 @@ def analyze_incident(
             alert=analysis["alert"],
             severity=analysis["severity"],
             root_cause=analysis["root_cause"],
-            recommendation=(
-                analysis["recommendation"]
-            ),
-            confidence_score=(
-                analysis["confidence_score"]
-            ),
-            model_name=model_name
+            recommendation=analysis["recommendation"],
+            confidence_score=analysis["confidence_score"],
+            model_name=model_name,
+            evidence_signature=evidence_signature
         )
 
         db.add(report)
