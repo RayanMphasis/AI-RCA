@@ -2,7 +2,7 @@ import logging
 import traceback
 from types import SimpleNamespace
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from database import SessionLocal
 from db_models import Incident, Log, Report
@@ -43,17 +43,50 @@ def get_incident_or_raise(db, incident_id):
     return incident
 
 
-def find_historical_rca(db, evidence_signature):
+SOURCE_BY_MODEL_NAME = {
+    "canonical-rule-engine": "canonical-engine",
+    "rule-based-fallback": "rule-based",
+    "rule-based-playbook": "rule-based",
+    "historical-rca-cache": "historical-match",
+}
+
+
+def analysis_source_for(model_name):
+    return SOURCE_BY_MODEL_NAME.get(model_name or "", "hugging-face")
+
+
+def find_historical_rca(db, evidence_signature, service_name=None):
     # An empty signature means no known evidence was found; matching on it
     # would reuse an unrelated solution.
     if not evidence_signature:
         return None
 
-    return db.scalar(
+    statement = (
         select(Report)
         .where(Report.evidence_signature == evidence_signature)
         .where(Report.model_name != "historical-rca-cache")
-        .order_by(Report.confidence_score.desc())
+    )
+
+    # Recommendations are service-specific, so only reuse an RCA that was
+    # produced for the same service.
+    if service_name:
+        statement = (
+            statement
+            .outerjoin(Incident, Report.incident_id == Incident.id)
+            .outerjoin(Log, Report.log_id == Log.id)
+            .where(
+                or_(
+                    Incident.service_name == service_name,
+                    Log.service_name == service_name,
+                )
+            )
+        )
+
+    return db.scalar(
+        statement.order_by(
+            Report.confidence_score.desc(),
+            Report.generated_at.desc(),
+        )
     )
 
 
@@ -274,12 +307,7 @@ def analyze_incident(incident_id):
         )
 
         if existing_report is not None:
-            model_name = existing_report.model_name or ""
-            source_mapping = {
-                "canonical-rule-engine": "canonical-engine",
-                "rule-based-fallback": "rule-based",
-            }
-            analysis_source = source_mapping.get(model_name, "hugging-face")
+            analysis_source = analysis_source_for(existing_report.model_name)
 
             return {
                 "message": "An RCA report already exists for this incident",
@@ -308,7 +336,9 @@ def analyze_incident(incident_id):
         model_name = "rule-based-fallback"
 
         if logs:
-            historical_report = find_historical_rca(db, evidence_signature)
+            historical_report = find_historical_rca(
+                db, evidence_signature, incident.service_name
+            )
 
             if historical_report:
                 logger.info(
@@ -385,11 +415,11 @@ def analyze_incident(incident_id):
                     "recommendation": model_analysis["recommendation"],
                     "confidence_score": model_analysis["confidence_score"],
                 }
-                analysis_source = "hugging-face"
                 model_name = model_analysis.get(
                     "model_name",
-                    "Qwen/Qwen2.5-0.5B-Instruct",
+                    "Qwen/Qwen2.5-1.5B-Instruct",
                 )
+                analysis_source = analysis_source_for(model_name)
 
                 print(f"Analysis source: {analysis_source}")
                 print(f"Model name: {model_name}")
@@ -506,7 +536,9 @@ def analyze_log_without_incident(db, log):
     )
     baseline_analysis = baseline_rca(pseudo_incident, [log])
 
-    historical_report = find_historical_rca(db, evidence_signature)
+    historical_report = find_historical_rca(
+        db, evidence_signature, log.service_name
+    )
 
     if historical_report is not None:
         logger.info(
@@ -538,7 +570,7 @@ def analyze_log_without_incident(db, log):
                 analysis = model_analysis
                 model_name = model_analysis.get(
                     "model_name",
-                    "Qwen/Qwen2.5-0.5B-Instruct",
+                    "Qwen/Qwen2.5-1.5B-Instruct",
                 )
             except Exception:
                 logger.exception(
