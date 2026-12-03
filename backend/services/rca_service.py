@@ -473,94 +473,156 @@ def build_latest_error_response(log, report, source, message):
     }
 
 
-def analyze_log_without_incident(db, log):
-    """RCA for a single log that is not linked to an incident.
 
-    Order: existing report for this log -> historical match by evidence
-    signature -> Hugging Face (if enabled) -> rule-based baseline.
-    Every new result is saved so the next identical error hits history.
+def analyze_log_without_incident(db, log):
+    """Generate or retrieve RCA for a log not linked to an incident.
+
+    Order:
+    1. Reuse an existing valid RCA report.
+    2. Check historical RCA solutions.
+    3. Use Hugging Face RCA if enabled.
+    4. Fall back to rule-based RCA.
+    5. Update an old generic report or create a new report.
     """
+
+    # STEP 1: Check whether a report already exists for this log.
     existing_report = db.scalar(
         select(Report)
         .where(Report.log_id == log.id)
         .order_by(Report.generated_at.desc())
     )
 
-    if existing_report is not None:
+    # Reuse valid RCA reports.
+    # Old generic reports must be regenerated.
+    if (
+        existing_report is not None
+        and existing_report.model_name != "log-based-generator"
+    ):
         source = (
             "HISTORY"
             if existing_report.model_name == "historical-rca-cache"
             else "NEW"
         )
-        return existing_report, source, "RCA already exists for this log"
 
+        return (
+            existing_report,
+            source,
+            "RCA already exists for this log"
+        )
+
+    # STEP 2: Prepare log context and evidence.
     log_context = build_log_context([log])
-    evidence_signature = ",".join(extract_evidence(log_context)) or None
 
-    # Lightweight stand-in so the incident-based helpers can be reused.
+    evidence_signature = (
+        ",".join(extract_evidence(log_context)) or None
+    )
+
+    # STEP 3: Generate baseline RCA.
     pseudo_incident = SimpleNamespace(
         id=None,
         service_name=log.service_name,
         severity=log.severity,
-        root_cause=log.message,
+        root_cause=log.message
     )
-    baseline_analysis = baseline_rca(pseudo_incident, [log])
 
-    historical_report = find_historical_rca(db, evidence_signature)
+    baseline_analysis = baseline_rca(
+        pseudo_incident,
+        [log]
+    )
+
+    analysis = baseline_analysis
+    model_name = "rule-based-fallback"
+    source = "NEW"
+    status_message = "RCA report generated"
+
+    # STEP 4: Check historical RCA solutions.
+    historical_report = find_historical_rca(
+        db,
+        evidence_signature
+    )
 
     if historical_report is not None:
         logger.info(
-            "Historical RCA match found for log %s (signature %s)",
-            log.id,
-            evidence_signature,
+            "Historical RCA match found for log %s",
+            log.id
         )
+
         analysis = {
             "root_cause": historical_report.root_cause,
             "recommendation": historical_report.recommendation,
-            "confidence_score": historical_report.confidence_score,
+            "confidence_score": historical_report.confidence_score
         }
+
         model_name = "historical-rca-cache"
         source = "HISTORY"
-        status_message = "Historical RCA reused"
+        status_message = "Historical RCA solution reused"
 
     else:
-        analysis = baseline_analysis
-        model_name = "rule-based-fallback"
-        source = "NEW"
-        status_message = "RCA report generated"
-
+        # STEP 5: Use Hugging Face RCA when enabled.
         if should_use_huggingface_rca():
             try:
                 model_analysis = generate_huggingface_rca(
                     pseudo_incident,
-                    log_context,
+                    log_context
                 )
+
                 analysis = model_analysis
+
                 model_name = model_analysis.get(
                     "model_name",
-                    "Qwen/Qwen2.5-0.5B-Instruct",
+                    "Qwen/Qwen2.5-0.5B-Instruct"
                 )
+
+                logger.info(
+                    "Hugging Face RCA completed for log %s",
+                    log.id
+                )
+
             except Exception:
                 logger.exception(
-                    "Hugging Face RCA failed for log %s; using rule-based",
-                    log.id,
+                    "Hugging Face RCA failed for log %s. "
+                    "Using rule-based fallback.",
+                    log.id
                 )
 
-    report = Report(
-        log_id=log.id,
-        incident_id=None,
-        alert=baseline_analysis["alert"],
-        severity=log.severity,
-        root_cause=analysis["root_cause"],
-        recommendation=analysis["recommendation"],
-        confidence_score=analysis["confidence_score"],
-        model_name=model_name,
-        evidence_signature=evidence_signature,
-    )
+                analysis = baseline_analysis
+                model_name = "rule-based-fallback"
 
-    db.add(report)
+    # STEP 6: Prepare report data.
+    report_data = {
+        "log_id": log.id,
+        "incident_id": None,
+        "alert": baseline_analysis["alert"],
+        "severity": log.severity,
+        "root_cause": analysis["root_cause"],
+        "recommendation": analysis["recommendation"],
+        "confidence_score": analysis["confidence_score"],
+        "model_name": model_name,
+        "evidence_signature": evidence_signature
+    }
+
+    # STEP 7: Update the old generic report instead of
+    # creating another report for the same log.
+    if existing_report is not None:
+        for field, value in report_data.items():
+            setattr(existing_report, field, value)
+
+        report = existing_report
+
+    else:
+        report = Report(**report_data)
+        db.add(report)
+
+    # STEP 8: Save the report in MySQL.
     db.commit()
     db.refresh(report)
+
+    logger.info(
+        "RCA report %s saved for log %s using %s",
+        report.id,
+        log.id,
+        model_name
+    )
 
     return report, source, status_message
 
@@ -617,3 +679,66 @@ def analyze_latest_error_log():
 
     finally:
         db.close()
+
+
+
+def analyze_log_by_id(log_id: int):
+    """Generate or retrieve an RCA report for a specific log ID."""
+    db = SessionLocal()
+
+    try:
+        log = db.get(Log, log_id)
+
+        if log is None:
+            raise ValueError(f"Log {log_id} not found")
+
+        # Case 1: Log is linked to an incident.
+        if log.incident_id is not None:
+            result = analyze_incident(log.incident_id)
+
+            report_data = result["report"]
+            report_record = db.get(Report, report_data["id"])
+
+            # Associate the report with this log if it has no log ID yet.
+            if report_record is not None and report_record.log_id is None:
+                report_record.log_id = log.id
+                db.commit()
+                db.refresh(report_record)
+
+            if report_record is not None:
+                report_data = {
+                    **report_data,
+                    "log_id": report_record.log_id
+                }
+
+            return {
+                "message": result["message"],
+                "analysis_source": result["analysis_source"],
+                "logs_analyzed": result["logs_analyzed"],
+                "log": serialize_log(log),
+                "report": report_data
+            }
+
+        # Case 2: Log is not linked to an incident.
+        report, source, status_message = analyze_log_without_incident(
+            db, log
+        )
+
+        report_data = serialize_report(report)
+        report_data["log_id"] = report.log_id
+
+        return {
+            "message": status_message,
+            "analysis_source": source,
+            "logs_analyzed": 1,
+            "log": serialize_log(log),
+            "report": report_data
+        }
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
+

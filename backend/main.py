@@ -11,7 +11,11 @@ from database import SessionLocal, engine, init_db
 from db_models import Alert, Log, Report
 
 from services.app_logger import logger
-from services.rca_service import analyze_incident, analyze_latest_error_log
+from services.rca_service import (
+    analyze_incident,
+    analyze_latest_error_log,
+    analyze_log_by_id
+)
 from services.report_service import (
     create_new_report,
     get_reports,
@@ -639,77 +643,39 @@ def create_report(
     )
 
 
+
 @app.post(
     "/reports/generate/{log_id}",
     tags=["Reports"]
 )
-def generate_report_from_log(
-    log_id: int
-):
-    db = SessionLocal()
-
+def generate_report_from_log(log_id: int):
     try:
-        log = db.get(Log, log_id)
+        result = analyze_log_by_id(log_id)
 
-        if log is None:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Log {log_id} not found"
-            )
+        return success_response({
+            "message": result["message"],
+            "analysis_source": result["analysis_source"],
+            "logs_analyzed": result["logs_analyzed"],
+            "log": result["log"],
+            "report": result["report"]
+        })
 
-        root_cause = (
-            f"Potential issue detected in {log.service_name}"
-        )
-
-        recommendation = (
-            f"Review logs, metrics, and dependencies related to {log.service_name}"
-        )
-
-        confidence_score = 0.80
-
-        if (
-            log.latency_ms is not None
-            and log.latency_ms > 1000
-        ):
-            root_cause = (
-                "High application latency detected"
-            )
-
-            recommendation = (
-                "Investigate slow database queries, service bottlenecks, and timeout settings."
-            )
-
-            confidence_score = 0.90
-
-        report = Report(
-            log_id=log.id,
-            incident_id=log.incident_id,
-            alert=log.message,
-            severity=log.severity,
-            root_cause=root_cause,
-            recommendation=recommendation,
-            confidence_score=confidence_score,
-            model_name="log-based-generator"
-        )
-
-        db.add(report)
-        db.commit()
-        db.refresh(report)
-
-        return success_response(
-            {
-                "message": "Report generated successfully",
-                "report_id": report.id,
-                "log_id": log_id
-            }
+    except ValueError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=str(error)
         )
 
     except Exception:
-        db.rollback()
-        raise
+        logger.exception(
+            "Report generation failed for log ID %s",
+            log_id
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to generate RCA report"
+        )
 
-    finally:
-        db.close()
 
 
 # -------------------------------------------------------------------

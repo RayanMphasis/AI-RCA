@@ -578,12 +578,14 @@ async function loadAIIncidentIntelligence() {
             data.message || "--";
 
         document.getElementById("aiSource").textContent =
-            data.source || "NEW";
+    data.status_message
+        ? "Existing RCA Found"
+        : (data.source || "NEW");
 
         document.getElementById("aiSimilarity").textContent =
-            data.similarity_score
-                ? `${Math.round(data.similarity_score)}%`
-                : "--";
+    data.similarity_score
+        ? `${Math.round(data.similarity_score)}%`
+        : "Direct Match";
 
         document.getElementById("aiRecommendation").textContent =
             data.recommendation || "--";
@@ -601,12 +603,14 @@ async function loadAIIncidentIntelligence() {
 
 document.addEventListener("DOMContentLoaded", () => {
 
- document.getElementById("refreshDashboard")
- ?.addEventListener("click", refreshDashboard);
+    document.getElementById("refreshDashboard")
+        ?.addEventListener("click", refreshDashboard);
 
- refreshDashboard();
+    refreshDashboard();
 
- loadAIIncidentIntelligence();
+    loadAIIncidentIntelligence();
+
+    loadLogFrequencyBanner();
 
 });
 
@@ -620,9 +624,10 @@ async function loadLogFrequencyBanner() {
         );
 
         document.getElementById(
-    "logFrequencyBanner"
-).textContent =
-    `📊 Today: ${analytics.today_logs} logs | Last Hour: ${analytics.last_hour_logs} | Peak Hour: ${analytics.peak_hour}:00`;
+            "logFrequencyBanner"
+        ).textContent =
+            `📊 Today: ${analytics.today_logs} logs | Last Hour: ${analytics.last_hour_logs} | Peak Hour: ${analytics.peak_hour}:00`;
+
     } catch (error) {
 
         console.error(
