@@ -2155,3 +2155,398 @@ a:focus-visible {
 }
 
 
+
+/* =========================================
+   RCA ANALYSIS - PROFESSIONAL RESULT DESIGN
+========================================= */
+
+.rca-analysis-panel {
+  overflow: hidden;
+}
+
+.rca-result-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #e9e5f5;
+}
+
+.rca-eyebrow {
+  color: #7252d5;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.rca-result-heading h3 {
+  margin: 6px 0;
+  color: #252044;
+  font-size: 21px;
+}
+
+.rca-result-heading h3 i {
+  color: #7451dc;
+  margin-right: 7px;
+}
+
+.rca-result-heading p {
+  margin: 0;
+  color: #7c8190;
+  font-size: 13px;
+}
+
+.rca-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 20px;
+  background: #f1edff;
+  color: #6848cf;
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.rca-summary-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 0.8fr 0.8fr;
+  gap: 15px;
+  margin-bottom: 18px;
+}
+
+.rca-summary-card {
+  min-width: 0;
+  padding: 19px;
+  border: 1px solid #e8e5f1;
+  border-radius: 15px;
+  background: #fff;
+}
+
+.rca-root-card {
+  background: linear-gradient(135deg, #fff, #f7f4ff);
+  border-left: 4px solid #7654dc;
+}
+
+.rca-confidence-card {
+  background: linear-gradient(135deg, #fff, #f0fbf6);
+  border-left: 4px solid #22a06b;
+}
+
+.rca-service-card {
+  background: linear-gradient(135deg, #fff, #f5f7ff);
+  border-left: 4px solid #6685df;
+}
+
+.rca-card-label {
+  display: block;
+  margin-bottom: 12px;
+  color: #74758a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rca-card-label i {
+  margin-right: 6px;
+  color: #7654dc;
+}
+
+.rca-root-card > p {
+  margin: 0;
+  color: #29243f;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.rca-confidence-value {
+  display: block;
+  margin-bottom: 10px;
+  color: #16865c;
+  font-size: 27px;
+  font-weight: 800;
+}
+
+.rca-confidence-card small {
+  display: block;
+  margin-top: 9px;
+  color: #838797;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.rca-progress {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #dceee5;
+}
+
+.rca-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #25a46c, #56c98d);
+}
+
+.rca-service-card > strong {
+  display: block;
+  margin-bottom: 13px;
+  color: #29243f;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.rca-severity {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.rca-severity.critical,
+.rca-severity.high {
+  color: #c52d3a;
+  background: #ffe8eb;
+}
+
+.rca-severity.warning {
+  color: #a76508;
+  background: #fff2d9;
+}
+
+.rca-severity.info {
+  color: #2868b4;
+  background: #e7f1ff;
+}
+
+.rca-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 15px;
+  margin-bottom: 18px;
+}
+
+.rca-detail-card,
+.rca-evidence-card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #e8e5f1;
+  border-radius: 15px;
+  background: #fff;
+}
+
+.rca-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 15px;
+}
+
+.rca-section-heading h4 {
+  margin: 0;
+  color: #302452;
+  font-size: 15px;
+}
+
+.rca-section-heading h4 i {
+  margin-right: 7px;
+  color: #7654dc;
+}
+
+.rca-section-heading p {
+  margin: 5px 0 0;
+  color: #858797;
+  font-size: 12px;
+}
+
+.rca-recommendation-section {
+  margin-top: 12px;
+  padding: 13px 15px;
+  border-radius: 11px;
+  background: #f8f7fc;
+  border-left: 3px solid #7654dc;
+}
+
+.rca-recommendation-section.resolution {
+  background: #f5f2ff;
+  border-left-color: #7654dc;
+}
+
+.rca-recommendation-section.validation {
+  background: #effaf5;
+  border-left-color: #22a06b;
+}
+
+.rca-recommendation-section.prevention {
+  background: #fff8ed;
+  border-left-color: #e49a32;
+}
+
+.rca-recommendation-section h4 {
+  margin: 0 0 9px;
+  color: #302452;
+  font-size: 13px;
+}
+
+.rca-recommendation-section h4 i {
+  margin-right: 6px;
+}
+
+.rca-recommendation-section ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.rca-recommendation-section li {
+  margin: 6px 0;
+  color: #515469;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.rca-log-count {
+  padding: 6px 10px;
+  border-radius: 20px;
+  background: #f1edff;
+  color: #6848cf;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rca-evidence-table {
+  width: 100%;
+}
+
+.rca-evidence-table td {
+  vertical-align: middle;
+}
+
+.rca-evidence-table td:last-child {
+  overflow-wrap: anywhere;
+}
+
+.rca-empty-state,
+.rca-loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 28px 16px;
+  border: 1px dashed #dcd6ed;
+  border-radius: 12px;
+  background: #faf9fd;
+  text-align: center;
+}
+
+.rca-empty-state > i {
+  color: #987fe0;
+  font-size: 25px;
+}
+
+.rca-empty-state strong,
+.rca-loading-state strong {
+  color: #38314f;
+  font-size: 13px;
+}
+
+.rca-empty-state p,
+.rca-loading-state p {
+  max-width: 520px;
+  margin: 0;
+  color: #858797;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.rca-loading-state > i {
+  color: #7451dc;
+  font-size: 25px;
+}
+
+.rca-error-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid #ffd5d8;
+  border-radius: 12px;
+  background: #fff5f5;
+  color: #b52e3b;
+}
+
+.rca-error-state > i {
+  font-size: 21px;
+}
+
+.rca-error-state strong {
+  display: block;
+  margin-bottom: 5px;
+}
+
+.rca-error-state p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.rca-disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 15px 0 0;
+  color: #858797;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.rca-disclaimer i {
+  margin-top: 2px;
+  color: #7654dc;
+}
+
+@media (max-width: 1000px) {
+  .rca-summary-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .rca-root-card {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 650px) {
+  .rca-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rca-root-card {
+    grid-column: auto;
+  }
+
+  .rca-result-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .rca-detail-card,
+  .rca-evidence-card {
+    padding: 13px;
+  }
+}
+
+

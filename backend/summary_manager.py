@@ -1,78 +1,86 @@
+
+import logging
+
 from services.log_service import get_logs
 
 
+logger = logging.getLogger(__name__)
+
+
 def get_log_summary():
+    """
+    Calculate application log counts and percentages
+    for ERROR, WARNING, INFO and CRITICAL logs.
+    """
 
-    logs = get_logs()
+    try:
+        logs = get_logs() or []
 
-    total_logs = len(logs)
+        total_logs = len(logs)
 
-    error_count = len(
-        [
-            log
-            for log in logs
-            if str(log["severity"]).upper() == "ERROR"
-        ]
-    )
+        severity_counts = {
+            "ERROR": 0,
+            "WARNING": 0,
+            "INFO": 0,
+            "CRITICAL": 0
+        }
 
-    warning_count = len(
-        [
-            log
-            for log in logs
-            if str(log["severity"]).upper() == "WARNING"
-        ]
-    )
+        for log in logs:
+            if isinstance(log, dict):
+                severity = log.get("severity", "INFO")
+            else:
+                severity = getattr(log, "severity", "INFO")
 
-    info_count = len(
-        [
-            log
-            for log in logs
-            if str(log["severity"]).upper() == "INFO"
-        ]
-    )
+            severity = str(
+                severity or "INFO"
+            ).strip().upper()
 
-    critical_count = len(
-        [
-            log
-            for log in logs
-            if str(log["severity"]).upper() == "CRITICAL"
-        ]
-    )
+            if severity in severity_counts:
+                severity_counts[severity] += 1
 
-    return {
+        def calculate_percentage(count):
+            if total_logs == 0:
+                return 0
 
-        "total_logs": total_logs,
-
-        "error_count": error_count,
-        "warning_count": warning_count,
-        "info_count": info_count,
-        "critical_count": critical_count,
-
-        "error_percentage":
-            round(
-                (error_count / total_logs) * 100,
+            return round(
+                (count / total_logs) * 100,
                 2
             )
-            if total_logs > 0 else 0,
 
-        "warning_percentage":
-            round(
-                (warning_count / total_logs) * 100,
-                2
-            )
-            if total_logs > 0 else 0,
+        summary = {
+            "total_logs": total_logs,
 
-        "info_percentage":
-            round(
-                (info_count / total_logs) * 100,
-                2
-            )
-            if total_logs > 0 else 0,
+            "error_count": severity_counts["ERROR"],
+            "warning_count": severity_counts["WARNING"],
+            "info_count": severity_counts["INFO"],
+            "critical_count": severity_counts["CRITICAL"],
 
-        "critical_percentage":
-            round(
-                (critical_count / total_logs) * 100,
-                2
+            "error_percentage": calculate_percentage(
+                severity_counts["ERROR"]
+            ),
+
+            "warning_percentage": calculate_percentage(
+                severity_counts["WARNING"]
+            ),
+
+            "info_percentage": calculate_percentage(
+                severity_counts["INFO"]
+            ),
+
+            "critical_percentage": calculate_percentage(
+                severity_counts["CRITICAL"]
             )
-            if total_logs > 0 else 0
-    }
+        }
+
+        logger.info(
+            "Log summary generated: total=%s, errors=%s, critical=%s",
+            total_logs,
+            severity_counts["ERROR"],
+            severity_counts["CRITICAL"]
+        )
+
+        return summary
+
+    except Exception:
+        logger.exception("Failed to generate log summary")
+        raise
