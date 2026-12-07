@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from database import SessionLocal, engine, init_db
+from auth import router as auth_router
 from db_models import Alert, Log, Report
 
 from services.app_logger import logger
@@ -74,6 +75,7 @@ app = FastAPI(
     ),
     version="1.0.0"
 )
+app.include_router(auth_router)
 
 
 @app.on_event("startup")
@@ -813,16 +815,15 @@ def dashboard():
 logger.info("Registered API routes:")
 
 for route in app.routes:
-    methods = ", ".join(
-        sorted(route.methods or [])
-    )
+    methods = getattr(route, "methods", None)
+    path = getattr(route, "path", None)
 
-    logger.info(
-        "%s %s",
-        methods,
-        route.path
-    )
-
+    if methods and path:
+        logger.info(
+            "%s %s",
+            ", ".join(sorted(methods)),
+            path
+        )
 
 # -------------------------------------------------------------------
 # Log Frequency Analytics

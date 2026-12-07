@@ -60,16 +60,9 @@ Base = declarative_base()
 
 
 def init_db():
-    from db_models import (
-        Alert,
-        Incident,
-        Log,
-        Recommendation,
-        Report
-    )
+    from db_models import Alert, Incident, Log, Recommendation, Report, User
 
     Base.metadata.create_all(bind=engine)
-
 
 def get_db():
     db = SessionLocal()

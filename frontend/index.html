@@ -302,118 +302,92 @@
 
       <!-- AI Incident Intelligence -->
 
+
+<!-- AI Incident Intelligence -->
 <section class="ai-intelligence-section">
+  <article class="panel ai-intelligence-panel">
 
-    <article class="panel ai-intelligence-panel">
-
-        <div class="panel-header">
-
-            <div class="panel-title">
-
-                <span class="panel-icon rca-heading-icon">
-
-                    <i class="fa-solid fa-brain"></i>
-
-                </span>
-
-                <div>
-
-                    <h3>AI Incident Intelligence</h3>
-
-                    <p>
-                        Latest error analysis with historical RCA matching
-                    </p>
-
-                </div>
-
-            </div>
-
+    <div class="ai-panel-heading">
+      <div class="panel-title">
+        <span class="panel-icon rca-heading-icon">
+          <i class="fa-solid fa-brain"></i>
+        </span>
+        <div>
+          <h3>AI Incident Intelligence</h3>
+          <p>Intelligent error analysis and historical RCA matching</p>
         </div>
+      </div>
+      <span class="ai-live-badge">
+        <span class="ai-live-dot"></span>
+        AI Analysis
+      </span>
+    </div>
 
-        <div class="ai-intelligence-content">
+    <div class="ai-status-row">
+      <span class="ai-status-chip error-chip">
+        <i class="fa-solid fa-circle-exclamation"></i>
+        <span id="aiSeverity">Loading...</span>
+      </span>
 
-          <div style="
-    display:flex;
-    gap:12px;
-    align-items:center;
-    flex-wrap:wrap;
-    margin-bottom:20px;
-">
+      <span class="ai-status-chip success-chip">
+        <i class="fa-solid fa-circle-check"></i>
+        <span id="aiSource">Loading...</span>
+      </span>
 
-    <span style="
-        background:#fee2e2;
-        color:#dc2626;
-        padding:6px 12px;
-        border-radius:20px;
-        font-weight:700;
-    ">
-        🔴 <span id="aiSeverity">Loading...</span>
-    </span>
+      <span class="ai-status-chip match-chip">
+        <i class="fa-solid fa-bullseye"></i>
+        <span id="aiSimilarity">Loading...</span>
+      </span>
+    </div>
 
-    <span style="
-        background:#dcfce7;
-        color:#15803d;
-        padding:6px 12px;
-        border-radius:20px;
-        font-weight:700;
-    ">
-        ✅ <span id="aiSource">Loading...</span>
-    </span>
+    <div class="ai-details-grid">
 
-    <span style="
-        background:#dbeafe;
-        color:#1d4ed8;
-        padding:6px 12px;
-        border-radius:20px;
-        font-weight:700;
-    ">
-        🎯 <span id="aiSimilarity">Loading...</span>
-    </span>
-
-</div>
-
-            
-
-            <br>
-
-            <div>
-
-                <strong>Service:</strong>
-                <span id="aiService">Loading...</span>
-
-            </div>
-
-            <br>
-
-            <div>
-
-                <strong>Issue:</strong>
-                <span id="aiIssue">Loading...</span>
-
-            </div>
-
-            <br>
-
-            
-
-          
-
-        
-
-            <div>
-
-                <strong>Recommendation:</strong>
-
-                <p id="aiRecommendation">
-                    Loading recommendation...
-                </p>
-
-            </div>
-
+      <div class="ai-detail-card">
+        <div class="ai-detail-heading">
+          <i class="fa-solid fa-server"></i>
+          <span>Service</span>
         </div>
+        <p id="aiService">Loading...</p>
+      </div>
 
-    </article>
+      <div class="ai-detail-card">
+        <div class="ai-detail-heading">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+          <span>Detected Issue</span>
+        </div>
+        <p id="aiIssue">Loading...</p>
+      </div>
 
+    </div>
+
+    <div class="ai-recommendation-card">
+      <div class="ai-recommendation-heading">
+        <span class="ai-recommendation-icon">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>
+        </span>
+        <div>
+          <h4>AI Recommended Solution</h4>
+          <span>Suggested root-cause resolution</span>
+        </div>
+      </div>
+
+      <p id="aiRecommendation">
+        Loading recommendation...
+      </p>
+    </div>
+
+    <div class="ai-panel-footer">
+      <span>
+        <i class="fa-solid fa-shield-halved"></i>
+        AI-powered incident intelligence
+      </span>
+      <a href="rca.html">
+        View RCA Analysis
+        <i class="fa-solid fa-arrow-right"></i>
+      </a>
+    </div>
+
+  </article>
 </section>
 
       <!-- Monitoring panels -->

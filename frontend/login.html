@@ -1,0 +1,200 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI-RCA Login</title>
+
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f3f4fb;
+        }
+
+        .login-card {
+            width: 100%;
+            max-width: 420px;
+            background: white;
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 8px 30px rgba(0,0,0,.08);
+        }
+
+        .logo {
+            text-align: center;
+            color: #6258e8;
+            font-size: 38px;
+            margin-bottom: 15px;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 25px;
+            color: #25243a;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #777;
+            margin-bottom: 30px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 600;
+        }
+
+        input {
+            width: 100%;
+            padding: 13px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            outline: none;
+        }
+
+        input:focus {
+            border-color: #6258e8;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            background: #6258e8;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: .6;
+            cursor: wait;
+        }
+
+        #message {
+            margin-top: 16px;
+            text-align: center;
+            color: #d33;
+            font-size: 14px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="login-card">
+
+    <div class="logo">
+        <i class="fa-solid fa-shield-halved"></i>
+    </div>
+
+    <h1>AI-RCA Login</h1>
+    <p class="subtitle">Sign in to access your workspace</p>
+
+    <form id="loginForm">
+
+        <label for="username">Username</label>
+        <input
+            type="text"
+            id="username"
+            placeholder="Enter username"
+            required
+        >
+
+        <label for="password">Password</label>
+        <input
+            type="password"
+            id="password"
+            placeholder="Enter password"
+            required
+        >
+
+        <button type="submit" id="loginButton">
+            <i class="fa-solid fa-right-to-bracket"></i>
+            Sign In
+        </button>
+
+        <div id="message"></div>
+
+    </form>
+
+</div>
+
+<script>
+const API_URL = "http://127.0.0.1:8000";
+
+document.getElementById("loginForm").addEventListener(
+    "submit",
+    async function(event) {
+
+        event.preventDefault();
+
+        const username = document.getElementById("username").value.trim();
+        const password = document.getElementById("password").value;
+
+        const button = document.getElementById("loginButton");
+        const message = document.getElementById("message");
+
+        button.disabled = true;
+        button.textContent = "Signing in...";
+        message.textContent = "";
+
+        try {
+            const response = await fetch(`${API_URL}/auth/login`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    username: username,
+                    password: password
+                })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.detail || "Login failed.");
+            }
+
+            sessionStorage.setItem("ai_rca_token", data.access_token);
+            sessionStorage.setItem("ai_rca_user", JSON.stringify(data.user));
+
+            if (data.user.role === "ADMIN") {
+                window.location.href = "admin-users.html";
+            } else {
+                window.location.href = "index.html";
+            }
+
+        } catch (error) {
+            message.textContent = error.message;
+        } finally {
+            button.disabled = false;
+            button.innerHTML =
+                '<i class="fa-solid fa-right-to-bracket"></i> Sign In';
+        }
+    }
+);
+</script>
+
+</body>
+</html>

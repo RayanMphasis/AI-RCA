@@ -8,7 +8,8 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
-    Text
+    Text,
+    Boolean
 )
 
 from database import Base
@@ -333,4 +334,56 @@ class Alert(Base):
     ntfy_attempts = Column(
         Integer,
         default=0
+    )
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    username = Column(
+        String(100),
+        nullable=False,
+        unique=True,
+        index=True
+    )
+
+    email = Column(
+        String(255),
+        nullable=False,
+        unique=True,
+        index=True
+    )
+
+    password_hash = Column(
+        String(255),
+        nullable=False
+    )
+
+    role = Column(
+        String(20),
+        nullable=False,
+        default="DEVELOPER"
+    )
+
+    is_active = Column(
+        Boolean,
+        nullable=False,
+        default=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False
+    )
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        nullable=False
     )

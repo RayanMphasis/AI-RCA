@@ -1,0 +1,636 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Admin - User Management | AI-RCA</title>
+
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+    <link rel="stylesheet" href="style.css">
+
+    <style>
+        .admin-navbar {
+            background: #151e30;
+            color: white;
+            padding: 18px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .admin-navbar h2 {
+            font-size: 20px;
+            color: white;
+        }
+
+        .admin-nav-links {
+            display: flex;
+            align-items: center;
+            gap: 22px;
+        }
+
+        .admin-nav-links a,
+        .admin-nav-links button {
+            color: white;
+            text-decoration: none;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .admin-nav-links a:hover,
+        .admin-nav-links button:hover {
+            color: #aaa3ff;
+        }
+
+        .admin-container {
+            padding: 30px;
+        }
+
+        .admin-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .admin-header h1 {
+            font-size: 25px;
+            margin-bottom: 6px;
+        }
+
+        .admin-header p {
+            color: #777;
+        }
+
+        .admin-btn {
+            background: #6258e8;
+            color: white;
+            border: none;
+            padding: 12px 18px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .admin-btn:hover {
+            background: #5045d0;
+        }
+
+        .admin-card {
+            background: white;
+            border-radius: 12px;
+            padding: 22px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+            overflow-x: auto;
+        }
+
+        .admin-table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 650px;
+        }
+
+        .admin-table th,
+        .admin-table td {
+            padding: 15px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+
+        .admin-table th {
+            color: #777;
+            font-size: 13px;
+        }
+
+        .role-badge,
+        .status-badge {
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+        }
+
+        .admin-role {
+            background: #eeeaff;
+            color: #6258e8;
+        }
+
+        .developer-role {
+            background: #e5f5ff;
+            color: #1681bd;
+        }
+
+        .active-status {
+            background: #e5f8ed;
+            color: #16834a;
+        }
+
+        .inactive-status {
+            background: #ffe9e9;
+            color: #cc3333;
+        }
+
+        .admin-message {
+            margin: 15px 0;
+            color: #555;
+        }
+
+        .admin-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,.5);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .admin-modal-content {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            width: 100%;
+            max-width: 420px;
+        }
+
+        .admin-modal-content input,
+        .admin-modal-content select {
+            width: 100%;
+            padding: 11px;
+            margin: 8px 0 15px;
+            border: 1px solid #ddd;
+            border-radius: 7px;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .cancel-btn {
+            background: #eee;
+            color: #333;
+        }
+
+        @media (max-width: 600px) {
+            .admin-navbar {
+                padding: 15px;
+            }
+
+            .admin-nav-links {
+                gap: 12px;
+                flex-wrap: wrap;
+            }
+
+            .admin-container {
+                padding: 15px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<!-- ADMIN NAVIGATION -->
+<nav class="admin-navbar">
+
+    <div>
+        <h2>
+            <i class="fa-solid fa-shield-halved"></i>
+            AI-RCA Admin
+        </h2>
+    </div>
+
+    <div class="admin-nav-links">
+
+        <a href="index.html">
+            <i class="fa-solid fa-house"></i>
+            Dashboard
+        </a>
+
+        <a href="admin-users.html">
+            <i class="fa-solid fa-users"></i>
+            User Management
+        </a>
+
+        <button type="button" onclick="logoutAdmin()">
+            <i class="fa-solid fa-right-from-bracket"></i>
+            Logout
+        </button>
+
+    </div>
+</nav>
+
+
+<!-- USER MANAGEMENT -->
+<div class="admin-container">
+
+    <div class="admin-header">
+
+        <div>
+            <h1>
+                <i class="fa-solid fa-users"></i>
+                User Management
+            </h1>
+
+            <p>Manage Admin and Developer accounts.</p>
+        </div>
+
+        <button class="admin-btn" onclick="openUserModal()">
+            <i class="fa-solid fa-user-plus"></i>
+            Add User
+        </button>
+
+    </div>
+
+
+    <div class="admin-card">
+
+        <div id="message" class="admin-message">
+            Loading users...
+        </div>
+
+        <table class="admin-table">
+
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Username</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+
+            <tbody id="usersTable"></tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+
+<!-- ADD USER MODAL -->
+<div class="admin-modal" id="userModal">
+
+    <div class="admin-modal-content">
+
+        <h2>Add New User</h2>
+
+        <form id="userForm">
+
+            <label>Username</label>
+            <input
+                id="username"
+                type="text"
+                required
+                minlength="3"
+                maxlength="100"
+            >
+
+            <label>Email</label>
+            <input
+                id="email"
+                type="email"
+                required
+            >
+
+            <label>Password</label>
+            <input
+                id="password"
+                type="password"
+                required
+                minlength="8"
+            >
+
+            <label>Role</label>
+
+            <select id="role">
+                <option value="DEVELOPER">Developer</option>
+                <option value="ADMIN">Admin</option>
+            </select>
+
+            <div class="modal-actions">
+
+                <button class="admin-btn" type="submit">
+                    Create User
+                </button>
+
+                <button
+                    class="admin-btn cancel-btn"
+                    type="button"
+                    onclick="closeUserModal()"
+                >
+                    Cancel
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</div>
+
+
+<script>
+
+const API_URL = "http://127.0.0.1:8000";
+
+
+// GET TOKEN
+function getToken() {
+    return sessionStorage.getItem("ai_rca_token");
+}
+
+
+// CHECK ADMIN SESSION
+function checkAdminSession() {
+
+    const token = getToken();
+
+    const storedUser = sessionStorage.getItem("ai_rca_user");
+
+    if (!token || !storedUser) {
+        window.location.href = "login.html";
+        return false;
+    }
+
+    try {
+        const user = JSON.parse(storedUser);
+
+        if (user.role !== "ADMIN") {
+            alert("Admin access required.");
+            window.location.href = "index.html";
+            return false;
+        }
+
+    } catch (error) {
+        window.location.href = "login.html";
+        return false;
+    }
+
+    return true;
+}
+
+
+// LOAD USERS
+async function loadUsers() {
+
+    if (!checkAdminSession()) return;
+
+    const token = getToken();
+
+    const message = document.getElementById("message");
+    const tbody = document.getElementById("usersTable");
+
+    message.textContent = "Loading users...";
+
+    try {
+
+        const response = await fetch(`${API_URL}/auth/users`, {
+            headers: {
+                "Authorization": `Bearer ${token}`
+            }
+        });
+
+        if (response.status === 401) {
+            logoutAdmin();
+            return;
+        }
+
+        if (response.status === 403) {
+            message.textContent = "Admin access required.";
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error("Unable to load users.");
+        }
+
+        const data = await response.json();
+
+        tbody.innerHTML = "";
+
+        data.users.forEach(user => {
+
+            const row = document.createElement("tr");
+
+            // ID
+            const idCell = document.createElement("td");
+            idCell.textContent = user.id;
+            row.appendChild(idCell);
+
+            // USERNAME
+            const usernameCell = document.createElement("td");
+            usernameCell.textContent = user.username;
+            row.appendChild(usernameCell);
+
+            // EMAIL
+            const emailCell = document.createElement("td");
+            emailCell.textContent = user.email;
+            row.appendChild(emailCell);
+
+            // ROLE
+            const roleCell = document.createElement("td");
+            const roleBadge = document.createElement("span");
+
+            roleBadge.className =
+                `role-badge ${user.role === "ADMIN"
+                    ? "admin-role"
+                    : "developer-role"}`;
+
+            roleBadge.textContent = user.role;
+
+            roleCell.appendChild(roleBadge);
+            row.appendChild(roleCell);
+
+            // STATUS
+            const statusCell = document.createElement("td");
+            const statusBadge = document.createElement("span");
+
+            statusBadge.className =
+                `status-badge ${user.is_active
+                    ? "active-status"
+                    : "inactive-status"}`;
+
+            statusBadge.textContent =
+                user.is_active ? "Active" : "Inactive";
+
+            statusCell.appendChild(statusBadge);
+            row.appendChild(statusCell);
+
+            // ACTION
+            const actionCell = document.createElement("td");
+            const actionButton = document.createElement("button");
+
+            actionButton.className = "admin-btn";
+
+            actionButton.textContent =
+                user.is_active ? "Deactivate" : "Activate";
+
+            actionButton.addEventListener("click", () => {
+                updateUser(user.id, user.is_active);
+            });
+
+            actionCell.appendChild(actionButton);
+            row.appendChild(actionCell);
+
+            tbody.appendChild(row);
+
+        });
+
+        message.textContent =
+            `Total registered users: ${data.users.length}`;
+
+    } catch (error) {
+
+        message.textContent = error.message;
+
+    }
+}
+
+
+// UPDATE USER STATUS
+async function updateUser(id, isActive) {
+
+    const confirmed = confirm(
+        "Are you sure you want to update this account?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+
+        const response = await fetch(
+            `${API_URL}/auth/users/${id}`,
+            {
+                method: "PATCH",
+
+                headers: {
+                    "Authorization": `Bearer ${getToken()}`,
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    is_active: !isActive
+                })
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            alert(result.detail || "Unable to update user.");
+            return;
+        }
+
+        alert("User status updated successfully.");
+
+        loadUsers();
+
+    } catch (error) {
+
+        alert(error.message);
+
+    }
+}
+
+
+// OPEN MODAL
+function openUserModal() {
+    document.getElementById("userModal").style.display = "flex";
+}
+
+
+// CLOSE MODAL
+function closeUserModal() {
+    document.getElementById("userModal").style.display = "none";
+}
+
+
+// CREATE USER
+document.getElementById("userForm").addEventListener(
+    "submit",
+    async function(event) {
+
+        event.preventDefault();
+
+        const user = {
+            username: document.getElementById("username").value.trim(),
+            email: document.getElementById("email").value.trim(),
+            password: document.getElementById("password").value,
+            role: document.getElementById("role").value
+        };
+
+        try {
+
+            const response = await fetch(
+                `${API_URL}/auth/users`,
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Authorization": `Bearer ${getToken()}`,
+                        "Content-Type": "application/json"
+                    },
+
+                    body: JSON.stringify(user)
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                alert(result.detail || "Unable to create user.");
+                return;
+            }
+
+            alert("User created successfully!");
+
+            this.reset();
+
+            closeUserModal();
+
+            loadUsers();
+
+        } catch (error) {
+
+            alert(error.message);
+
+        }
+
+    }
+);
+
+
+// ADMIN LOGOUT
+function logoutAdmin() {
+
+    sessionStorage.removeItem("ai_rca_token");
+
+    sessionStorage.removeItem("ai_rca_user");
+
+    window.location.href = "login.html";
+
+}
+
+
+// INITIALIZE PAGE
+loadUsers();
+
+</script>
+
+</body>
+</html>
