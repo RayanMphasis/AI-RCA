@@ -185,7 +185,7 @@ SIGNAL_PLAYBOOKS = {
         "root_cause": "The database connection pool for {service} was exhausted, so new requests waited for a free connection until they timed out.",
         "steps": [
             "Confirm pool exhaustion: compare active vs. maximum connections for {service} and look for connection-acquisition timeout errors.",
-            "Identify long-running or blocked queries holding connections, using the database's active-session view.",
+            "Identify long-running or blocked queries holding connections, starting with the {focus} queries, using the database's active-session view.",
             "Find connection leaks by checking every code path, including error paths, closes or returns its connection; review recent deployments that changed database access.",
             "Optimize the slow queries holding connections (EXPLAIN plans, missing indexes, full-table scans).",
             "Size the {service} connection pool to fit database limits and set sensible connection, idle and max-lifetime timeouts.",
@@ -211,7 +211,7 @@ SIGNAL_PLAYBOOKS = {
         "description": "database query timeouts",
         "root_cause": "Slow or blocked database queries from {service} exceeded their timeout.",
         "steps": [
-            "Identify the slowest queries issued by {service} from the database slow-query log.",
+            "Identify the slowest queries issued by {service} from the database slow-query log, starting with the {focus} queries.",
             "Review execution plans and add missing indexes or rewrite inefficient queries.",
             "Check for lock contention or deadlocks and shorten long-running transactions.",
             "Verify database CPU, memory and I/O capacity during the incident window.",
@@ -538,7 +538,7 @@ SIGNAL_PLAYBOOKS = {
         "description": "request timeouts",
         "root_cause": "Requests handled by {service} exceeded their timeout because a dependency or internal step was slow.",
         "steps": [
-            "Trace slow requests in {service} to find which call is exceeding its timeout.",
+            "Trace slow {focus} requests in {service} to find which call is exceeding its timeout.",
             "Check the health and latency of the dependency on that call path.",
             "Align timeouts across client, {service} and its dependencies so the caller gives up last.",
             "Optimize or parallelize the slow operation.",
@@ -594,115 +594,283 @@ SIGNAL_PLAYBOOKS = {
 
 
 # Service-specific context: matched by keywords in the service name.
+#
+# Each profile describes what the service does ("role"), which requests
+# matter most ("focus", substituted into playbook steps as {focus}) and the
+# business impact of each failure category ("impact", keyed by the
+# playbook category, with "default" as fallback). Impact steps stay tied to
+# the failure category, so e.g. a database incident on payment-service gets
+# payment-data recovery steps but never payment-gateway checks.
 SERVICE_PROFILES = [
     {
         "keywords": ["payment", "billing", "checkout-pay", "transaction"],
         "role": "processes payments",
-        # Gateway/PSP and reconciliation actions live in the
-        # payment_gateway_failure playbook and only appear when the logs
-        # show gateway evidence; they must not dilute e.g. a DB incident.
-        "steps": [],
-        "validation": [
-            "Payment success rate returns to baseline.",
-        ],
-        "prevention": [],
+        "focus": "payment authorization and transaction-write",
+        "impact": {
+            "DATABASE": {
+                "summary": "Payments authorized during the incident may not have been recorded in the payment database.",
+                "steps": [
+                    "Pause automatic payment retries in {service} until database connections are stable, so customers are not charged twice.",
+                    "Find payments authorized during the incident window that have no matching transaction record, and complete or refund them.",
+                ],
+                "validation": [
+                    "Every payment authorized during the incident window has a matching transaction record.",
+                    "Payment success rate returns to baseline.",
+                ],
+                "prevention": [
+                    "Write a pending transaction record before calling the gateway so failed writes can be recovered.",
+                    "Reserve database connections for payment writes so background jobs cannot starve them.",
+                ],
+            },
+            "CACHE": {
+                "summary": "If idempotency keys are cached, duplicate payment requests may not have been detected.",
+                "steps": [
+                    "Check whether {service} stores idempotency keys in the cache and scan the incident window for duplicate charges.",
+                ],
+                "validation": [
+                    "No duplicate charges exist for the incident window.",
+                ],
+                "prevention": [
+                    "Persist idempotency keys in the database, not only in the cache.",
+                ],
+            },
+            "default": {
+                "summary": "Customers may have seen failed or stuck payments.",
+                "steps": [
+                    "List payments that failed or are stuck in a pending state from the incident window and retry or refund them.",
+                ],
+                "validation": [
+                    "Payment success rate returns to baseline.",
+                ],
+                "prevention": [
+                    "Alert on payment success rate separately from generic 5xx errors.",
+                ],
+            },
+        },
     },
     {
         "keywords": ["user", "auth", "login", "identity", "account", "session"],
         "role": "handles user accounts, authentication and sessions",
-        "steps": [
-            "Check login/signup success rate and the session or token store used by the service.",
-            "Confirm affected users can authenticate and that no user data writes were lost during the incident.",
-        ],
-        "validation": [
-            "Login and profile requests succeed for test accounts.",
-        ],
-        "prevention": [
-            "Add a synthetic login check that runs every minute.",
-        ],
+        "focus": "login and session-validation",
+        "impact": {
+            "DATABASE": {
+                "summary": "Users may have been unable to log in, or had sessions rejected, while user lookups were timing out.",
+                "steps": [
+                    "Prioritize database capacity for login and session-validation queries over background jobs such as reporting or batch syncs.",
+                    "Check that signups and profile updates made during the incident window were saved.",
+                ],
+                "validation": [
+                    "Login success rate and session-validation latency return to baseline.",
+                    "A synthetic login with a test account succeeds.",
+                ],
+                "prevention": [
+                    "Cache session validation briefly so each request does not need a database round-trip.",
+                ],
+            },
+            "CACHE": {
+                "summary": "If sessions or tokens live in the cache, users may have been logged out.",
+                "steps": [
+                    "Check whether the session/token store in {service} lost data and prepare for a re-login traffic spike.",
+                ],
+                "validation": [
+                    "Existing sessions remain valid and users are not forced to log in again.",
+                ],
+                "prevention": [
+                    "Enable persistence or replication on the session store.",
+                ],
+            },
+            "SECURITY": {
+                "summary": "Users or client applications may have been unable to authenticate.",
+                "steps": [
+                    "Check whether the failures affect every user or a single client or token issuer, to rule out a credential or key rotation problem.",
+                ],
+                "validation": [
+                    "Authentication succeeds for every client application.",
+                ],
+                "prevention": [
+                    "Alert before signing keys and client credentials expire.",
+                ],
+            },
+            "default": {
+                "summary": "Users may have been unable to log in or use their accounts.",
+                "steps": [
+                    "Check login success rate during the incident window and confirm no account writes were lost.",
+                ],
+                "validation": [
+                    "A synthetic login with a test account succeeds.",
+                ],
+                "prevention": [
+                    "Add a synthetic login check that runs every minute.",
+                ],
+            },
+        },
     },
     {
         "keywords": ["order", "cart", "checkout"],
         "role": "manages orders and checkout flows",
-        "steps": [
-            "Find orders stuck in an intermediate state during the incident window and reprocess or roll them back.",
-            "Check calls from the order flow to inventory and payment services for errors.",
-        ],
-        "validation": [
-            "New orders complete end to end and no orders remain stuck in pending state.",
-        ],
-        "prevention": [
-            "Alert on the number of orders stuck in a pending state.",
-        ],
+        "focus": "order-creation and checkout",
+        "impact": {
+            "DATABASE": {
+                "summary": "Orders created during the incident may be stuck in an intermediate state.",
+                "steps": [
+                    "Find orders left in a pending state because their database write failed, then reprocess or roll them back.",
+                ],
+                "validation": [
+                    "No orders from the incident window remain stuck in a pending state.",
+                ],
+                "prevention": [
+                    "Alert on the number of orders stuck in a pending state.",
+                ],
+            },
+            "default": {
+                "summary": "Customers may have been unable to complete checkout.",
+                "steps": [
+                    "Check checkout completion rate for the incident window and identify orders that need to be reprocessed.",
+                ],
+                "validation": [
+                    "New orders complete end to end.",
+                ],
+                "prevention": [
+                    "Alert on checkout completion rate.",
+                ],
+            },
+        },
     },
     {
         "keywords": ["inventory", "stock", "catalog", "product"],
         "role": "manages product and stock data",
-        "steps": [
-            "Verify stock counts updated during the incident window are consistent with orders.",
-        ],
-        "validation": [
-            "Stock reads and reservations succeed and match order records.",
-        ],
-        "prevention": [
-            "Run a periodic consistency check between inventory and orders.",
-        ],
+        "focus": "stock-reservation",
+        "impact": {
+            "DATABASE": {
+                "summary": "Stock reservations made during the incident may be lost or double-counted.",
+                "steps": [
+                    "Compare stock reservations from the incident window with order records and fix any lost or duplicate reservations.",
+                ],
+                "validation": [
+                    "Stock counts match order records.",
+                ],
+                "prevention": [
+                    "Run a periodic consistency check between inventory and orders.",
+                ],
+            },
+            "default": {
+                "summary": "Product or stock data may have been unavailable to other services.",
+                "steps": [
+                    "Check that services depending on {service} recovered and did not cache stale stock data.",
+                ],
+                "validation": [
+                    "Stock reads and reservations succeed.",
+                ],
+                "prevention": [
+                    "Alert on stock-read error rate.",
+                ],
+            },
+        },
     },
     {
         "keywords": ["gateway", "api", "nginx", "ingress", "proxy", "edge"],
         "role": "routes external traffic to backend services",
-        "steps": [
-            "Identify which backend route produced the errors and check that backend's health.",
-            "Review gateway timeout, retry and load-balancer health-check settings for the affected route.",
-        ],
-        "validation": [
-            "Gateway 5xx rate per route returns to baseline.",
-        ],
-        "prevention": [
-            "Track error rate and latency per upstream route at the gateway.",
-        ],
+        "focus": "upstream-routing",
+        "impact": {
+            "default": {
+                "summary": "All clients routed through it may have seen errors.",
+                "steps": [
+                    "Identify which routes produced errors and confirm whether the fault is in {service} or in a backend.",
+                    "Review gateway timeout, retry and load-balancer health-check settings for the affected routes.",
+                ],
+                "validation": [
+                    "Gateway 5xx rate per route returns to baseline.",
+                ],
+                "prevention": [
+                    "Track error rate and latency per upstream route at the gateway.",
+                ],
+            },
+        },
     },
     {
         "keywords": ["notification", "email", "sms", "push", "mail"],
         "role": "sends notifications through external providers",
-        "steps": [
-            "Check the notification provider status and delivery error codes.",
-            "Replay notifications that failed during the incident window, avoiding duplicates.",
-        ],
-        "validation": [
-            "Notifications are delivered and the retry queue is empty.",
-        ],
-        "prevention": [
-            "Alert on delivery failure rate per provider and configure a backup provider.",
-        ],
+        "focus": "notification-dispatch",
+        "impact": {
+            "DATABASE": {
+                "summary": "Notifications may have been sent without being recorded, or recorded without being sent.",
+                "steps": [
+                    "Compare provider delivery logs with notification records for the incident window and deduplicate before replaying failed sends.",
+                ],
+                "validation": [
+                    "The send queue drains and no duplicate notifications are reported.",
+                ],
+                "prevention": [
+                    "Use an idempotency key per notification so replays cannot send duplicates.",
+                ],
+            },
+            "DEPENDENCY": {
+                "summary": "Notifications may not have been delivered by the external provider.",
+                "steps": [
+                    "Check the notification provider status and delivery error codes; switch to a backup provider if one is configured.",
+                ],
+                "validation": [
+                    "Delivery success rate per provider returns to baseline.",
+                ],
+                "prevention": [
+                    "Configure a backup provider and alert on delivery failure rate per provider.",
+                ],
+            },
+            "default": {
+                "summary": "Notifications may have been delayed or dropped.",
+                "steps": [
+                    "Replay notifications that failed during the incident window, deduplicating by notification ID.",
+                ],
+                "validation": [
+                    "The retry queue is empty and delivery rate is back to baseline.",
+                ],
+                "prevention": [
+                    "Alert on delivery failure rate and retry queue depth.",
+                ],
+            },
+        },
     },
     {
         "keywords": ["search", "elastic", "index"],
         "role": "serves search queries from an index",
-        "steps": [
-            "Check search cluster health, shard status and indexing lag.",
-        ],
-        "validation": [
-            "Search queries return results within normal latency.",
-        ],
-        "prevention": [
-            "Alert on cluster health status and indexing lag.",
-        ],
+        "focus": "search-query",
+        "impact": {
+            "default": {
+                "summary": "Search results may have been missing or stale.",
+                "steps": [
+                    "Check search cluster health, shard status and indexing lag, and reindex documents missed during the incident.",
+                ],
+                "validation": [
+                    "Search queries return complete results within normal latency.",
+                ],
+                "prevention": [
+                    "Alert on cluster health status and indexing lag.",
+                ],
+            },
+        },
     },
     {
         "keywords": ["database", "db", "mysql", "postgres", "sql"],
         "role": "provides persistent storage",
-        "steps": [
-            "Check database replication lag, active sessions and lock waits.",
-        ],
-        "validation": [
-            "Database latency and replication lag are back to normal.",
-        ],
-        "prevention": [
-            "Alert on replication lag, lock waits and connection count.",
-        ],
+        "focus": "write",
+        "impact": {
+            "default": {
+                "summary": "Every service that reads or writes this data store may have been affected.",
+                "steps": [
+                    "Check database replication lag, active sessions and lock waits, and list the client services that saw errors.",
+                ],
+                "validation": [
+                    "Database latency and replication lag are back to normal.",
+                ],
+                "prevention": [
+                    "Alert on replication lag, lock waits and connection count.",
+                ],
+            },
+        },
     },
 ]
+
+DEFAULT_FOCUS = "highest-traffic"
 
 
 def get_service_profile(service_name):
@@ -715,8 +883,15 @@ def get_service_profile(service_name):
     return None
 
 
-def _format(items, service):
-    return [item.format(service=service) for item in items]
+def get_service_impact(profile, category):
+    if not profile:
+        return None
+    impact = profile.get("impact", {})
+    return impact.get(category) or impact.get("default")
+
+
+def _format(items, service, focus=DEFAULT_FOCUS):
+    return [item.format(service=service, focus=focus) for item in items]
 
 
 def _dedupe(items):
@@ -759,21 +934,24 @@ def build_playbook_rca(incident, evidence):
         and signal not in SYMPTOM_SIGNALS
     ]
 
-    steps = _format(playbook["steps"], service)
-    validation = _format(playbook["validation"], service)
-    prevention = _format(playbook["prevention"], service)
+    focus = profile["focus"] if profile else DEFAULT_FOCUS
+    impact = get_service_impact(profile, playbook["category"])
+
+    steps = _format(playbook["steps"], service, focus)
+    validation = _format(playbook["validation"], service, focus)
+    prevention = _format(playbook["prevention"], service, focus)
 
     # One extra step from the strongest secondary signal adds context
     # without diluting the primary remediation.
     if secondary:
-        steps.append(
-            SIGNAL_PLAYBOOKS[secondary[0]]["steps"][0].format(service=service)
-        )
+        steps += _format(SIGNAL_PLAYBOOKS[secondary[0]]["steps"][:1], service, focus)
 
-    if profile:
-        steps.extend(profile["steps"])
-        validation.extend(profile["validation"])
-        prevention.extend(profile["prevention"])
+    if impact:
+        # Service impact steps go right after the "confirm the cause" step:
+        # limiting business damage comes before the longer-term fixes.
+        steps[1:1] = _format(impact["steps"], service, focus)
+        validation += _format(impact["validation"], service, focus)
+        prevention += _format(impact["prevention"], service, focus)
 
     root_cause = playbook["root_cause"].format(service=service)
     root_cause = root_cause[0].upper() + root_cause[1:]
@@ -787,8 +965,10 @@ def build_playbook_rca(incident, evidence):
             SIGNAL_PLAYBOOKS[s]["description"] for s in secondary[:2]
         )
         summary_parts.append(f"Contributing signals: {contributing}.")
-    if profile:
-        summary_parts.append(f"{service} {profile['role']}, so check business impact as well.")
+    impact_summary = ""
+    if impact:
+        impact_summary = f"Business impact: {service} {profile['role']}. {impact['summary']}"
+        summary_parts.append(impact_summary)
 
     confidence = playbook["confidence"]
     if not evidence:
@@ -799,6 +979,7 @@ def build_playbook_rca(incident, evidence):
         "primary_signal": primary,
         "root_cause": root_cause,
         "summary": " ".join(summary_parts),
+        "impact_summary": impact_summary,
         "steps": _dedupe(steps),
         "validation": _dedupe(validation),
         "prevention": _dedupe(prevention),
@@ -1640,6 +1821,8 @@ def generate_huggingface_rca(incident, log_context):
     message = _short_message(incident)
     if message:
         summary_parts.append(f'Reported symptom on {service}: "{message}".')
+    if playbook["impact_summary"]:
+        summary_parts.append(playbook["impact_summary"])
     summary = " ".join(summary_parts)
 
     recommendation = format_recommendation(summary, steps, validation, prevention)
