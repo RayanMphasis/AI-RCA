@@ -615,7 +615,8 @@ SERVICE_PROFILES = [
                 ],
                 "validation": [
                     "Every payment authorized during the incident window has a matching transaction record.",
-                    "Payment success rate returns to baseline.",
+                    "No payments from the incident window remain in a pending state.",
+                    "Payment authorization success rate returns to baseline.",
                 ],
                 "prevention": [
                     "Write a pending transaction record before calling the gateway so failed writes can be recovered.",
@@ -661,7 +662,8 @@ SERVICE_PROFILES = [
                 ],
                 "validation": [
                     "Login success rate and session-validation latency return to baseline.",
-                    "A synthetic login with a test account succeeds.",
+                    "A synthetic login with a test account succeeds and creates a new session.",
+                    "User profile updates are saved and readable immediately afterwards.",
                 ],
                 "prevention": [
                     "Cache session validation briefly so each request does not need a database round-trip.",
@@ -714,8 +716,10 @@ SERVICE_PROFILES = [
                 "summary": "Orders created during the incident may be stuck in an intermediate state.",
                 "steps": [
                     "Find orders left in a pending state because their database write failed, then reprocess or roll them back.",
+                    "Confirm inventory reservations for reprocessed orders completed, and release reservations held by rolled-back orders.",
                 ],
                 "validation": [
+                    "Order creation success rate returns to baseline.",
                     "No orders from the incident window remain stuck in a pending state.",
                 ],
                 "prevention": [
@@ -795,10 +799,12 @@ SERVICE_PROFILES = [
             "DATABASE": {
                 "summary": "Notifications may have been sent without being recorded, or recorded without being sent.",
                 "steps": [
+                    "Check how many notifications queued up while database writes were failing.",
                     "Compare provider delivery logs with notification records for the incident window and deduplicate before replaying failed sends.",
                 ],
                 "validation": [
-                    "The send queue drains and no duplicate notifications are reported.",
+                    "The send queue drains and the delivery rate returns to baseline.",
+                    "No duplicate notifications are reported.",
                 ],
                 "prevention": [
                     "Use an idempotency key per notification so replays cannot send duplicates.",

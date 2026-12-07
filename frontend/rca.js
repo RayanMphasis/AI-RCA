@@ -758,6 +758,85 @@ function generateRCAContent(rootCause, incidentMessage, service) {
 }
 
 /* =====================================================
+   3b. BACKEND RECOMMENDATION PARSER
+   The backend builds a service- and evidence-specific plan
+   ("Root Cause Summary: ... Resolution Steps: 1. ... Validation: - ...
+   Prevention: - ..."). Prefer it over the generic templates above.
+===================================================== */
+
+const BACKEND_SECTIONS = {
+  summary: /^(?:root cause summary|root cause|summary)$/i,
+  resolution: /^(?:resolution steps|remediation steps|remediation plan|action items)$/i,
+  validation: /^(?:validation|verification)$/i,
+  prevention: /^(?:prevention|preventive measures)$/i
+};
+
+function splitBackendItems(body) {
+  const text = body.replace(/\s+/g, " ").trim();
+  if (!text) return [];
+
+  let items = text
+    .split(/(?:^|\s+)(?:\d{1,2}[.)]|[-•*])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (items.length <= 1) {
+    items = text
+      .split(/(?<=[.!?])\s+(?=[A-Z])/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  // "Confirm pool exhaustion: compare active vs. maximum..." -> title + detail.
+  return items.map((item) => {
+    const match = item.match(/^([^:]{3,60}):\s+(.+)$/);
+    if (match) {
+      const detail = match[2];
+      return {
+        title: match[1],
+        detail: detail.charAt(0).toUpperCase() + detail.slice(1)
+      };
+    }
+    return { title: "", detail: item };
+  });
+}
+
+function parseBackendRecommendation(rawText) {
+  const text = String(rawText || "").trim();
+  if (!text) return null;
+
+  const headingRe =
+    /(?:^|\s)(Root Cause Summary|Root Cause|Resolution Steps|Remediation Steps|Remediation Plan|Action Items|Validation|Verification|Prevention|Preventive Measures)\s*:/gi;
+
+  const bodies = {};
+  let current = null;
+  let lastIndex = 0;
+  let match;
+
+  while ((match = headingRe.exec(text)) !== null) {
+    if (current) bodies[current] = text.slice(lastIndex, match.index);
+    current = Object.keys(BACKEND_SECTIONS)
+      .find((key) => BACKEND_SECTIONS[key].test(match[1].trim())) || null;
+    lastIndex = headingRe.lastIndex;
+  }
+  if (current) bodies[current] = text.slice(lastIndex);
+
+  const resolution = splitBackendItems(bodies.resolution || "");
+  if (!resolution.length) return null;
+
+  const summary = String(bodies.summary || "").replace(/\s+/g, " ").trim();
+  const impactMatch = summary.match(/Business impact:\s*(.+)$/i);
+
+  return {
+    summary,
+    impact: impactMatch ? impactMatch[1].trim() : "",
+    resolution,
+    validation: splitBackendItems(bodies.validation || ""),
+    prevention: splitBackendItems(bodies.prevention || "")
+  };
+}
+
+/* =====================================================
    4. PROFESSIONAL RECOMMENDATION SECTION
 ===================================================== */
 
@@ -849,23 +928,27 @@ function renderRecommendationSection(
 
             <div style="flex:1;">
 
-              <div style="
-                color:#30364a;
-                font-size:13px;
-                font-weight:700;
-                line-height:1.5;
-              ">
-                ${escapeHtml(item.title)}
-              </div>
+              ${item.title ? `
+                <div style="
+                  color:#30364a;
+                  font-size:13px;
+                  font-weight:700;
+                  line-height:1.5;
+                ">
+                  ${escapeHtml(item.title)}
+                </div>
+              ` : ""}
 
-              <p style="
-                margin:4px 0 0;
-                color:#687386;
-                font-size:13px;
-                line-height:1.7;
-              ">
-                ${escapeHtml(item.detail)}
-              </p>
+              ${item.detail ? `
+                <p style="
+                  margin:${item.title ? "4px" : "2px"} 0 0;
+                  color:${item.title ? "#687386" : "#30364a"};
+                  font-size:13px;
+                  line-height:1.7;
+                ">
+                  ${escapeHtml(item.detail)}
+                </p>
+              ` : ""}
 
             </div>
 
@@ -926,6 +1009,19 @@ function renderDiagnosis(report, incident, serviceName, incidentMessage) {
     incidentMessage,
     service
   );
+
+  // The backend plan is specific to the affected service and the detected
+  // evidence; the local templates are only a fallback when it is missing.
+  const backendPlan = parseBackendRecommendation(
+    report.recommendation || report.recommendations
+  );
+
+  if (backendPlan) {
+    rca.resolution = backendPlan.resolution;
+    if (backendPlan.validation.length) rca.validation = backendPlan.validation;
+    if (backendPlan.prevention.length) rca.prevention = backendPlan.prevention;
+    if (backendPlan.impact) rca.impact = backendPlan.impact;
+  }
 
   const modelName =
     report.model_name ||
