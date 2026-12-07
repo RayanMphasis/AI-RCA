@@ -1013,14 +1013,20 @@ CANONICAL_COMBINATIONS = [
 ]
 
 
-def get_canonical_rca(evidence, incident=None):
+def get_canonical_rca(evidence, incident=None, log_context=""):
     evidence_set = set(evidence)
 
-    for combination, confidence in CANONICAL_COMBINATIONS:
+    for combination, base in CANONICAL_COMBINATIONS:
         if combination.issubset(evidence_set):
-            playbook = build_playbook_rca(
-                incident if incident is not None else _EmptyIncident(),
-                evidence
+            incident = incident if incident is not None else _EmptyIncident()
+            playbook = build_playbook_rca(incident, evidence)
+            # The combination sets a higher prior, but the final score
+            # still depends on how strongly the logs back it up.
+            confidence = calculate_confidence_score(
+                evidence,
+                log_context,
+                str(getattr(incident, "root_cause", "") or ""),
+                base,
             )
             return {
                 "category": playbook["category"],
@@ -1677,19 +1683,123 @@ def validate_root_cause(root_cause, evidence, service):
 # Confidence
 # ---------------------------------------------------------------------------
 
-def calculate_confidence_score(evidence, model_sections_used, retry_used, base):
-    score = base
+# Upper bound when an RCA rests on the incident message alone.
+NO_LOG_CONFIDENCE_CAP = 0.60
 
-    # More corroborating signals -> more confidence, capped.
-    score += min(0.06, 0.02 * max(0, len(evidence) - 1))
+# Signals that routinely accompany a root cause rather than competing with it.
+NON_CONFLICTING_SIGNALS = SYMPTOM_SIGNALS | {
+    "process_termination",
+    "application_exception",
+}
 
-    # Reward model output that survived validation.
-    score += 0.02 * model_sections_used
 
+def _signal_patterns_in(signal, text):
+    """Return the set of patterns (and metric markers) for `signal` found in text."""
+    found = {p for p in EVIDENCE_PATTERNS.get(signal, []) if p in text}
+
+    if signal == "cpu_saturation":
+        if any(float(v) >= 90 for v in re.findall(r"cpu=([\d.]+)%", text)):
+            found.add("cpu>=90%")
+    elif signal == "memory_exhaustion":
+        if any(float(v) >= 95 for v in re.findall(r"memory=([\d.]+)%", text)):
+            found.add("memory>=95%")
+
+    return found
+
+
+def _compatible_signals(primary):
+    compatible = set(NON_CONFLICTING_SIGNALS)
+    for combination, _ in CANONICAL_COMBINATIONS:
+        if primary in combination:
+            compatible |= combination
+    return compatible
+
+
+def calculate_confidence_score(
+    evidence,
+    log_context,
+    incident_message,
+    base,
+    model_sections_used=0,
+    retry_used=False,
+):
+    """
+    Score how well the available evidence supports the primary signal.
+
+    `base` is the prior for the signal's category. The score starts below
+    it and has to be earned from the logs: how many log lines show the
+    primary signal, how many distinct indicators appear, whether the
+    incident message agrees, and whether other root-cause signals compete.
+    """
+    primary = get_primary_signal(evidence)
+    if primary == "unknown":
+        return round(base, 2)
+
+    lines = [
+        line for line in str(log_context or "").lower().splitlines()
+        if line.strip()
+    ]
+    message = str(incident_message or "").lower()
+
+    supporting = [line for line in lines if _signal_patterns_in(primary, line)]
+    message_support = bool(message and _signal_patterns_in(primary, message))
+    distinct = _signal_patterns_in(primary, "\n".join(lines + [message]))
+
+    score = base - 0.10
+
+    if supporting:
+        # Share of log lines showing the primary signal: 0 .. +0.12
+        score += 0.12 * len(supporting) / len(lines)
+        if len(supporting) >= 3:
+            score += 0.03
+    else:
+        # Only the incident message mentions it; logs don't confirm it.
+        score -= 0.10
+
+    # Several different indicators of the same problem are stronger than
+    # one phrase repeated.
+    score += 0.02 * min(max(len(distinct) - 1, 0), 2)
+
+    if message_support and supporting:
+        score += 0.03
+    elif message and not message_support:
+        score -= 0.02
+
+    # Other root-cause signals pointing somewhere else lower certainty.
+    compatible = _compatible_signals(primary)
+    conflicting = [
+        s for s in evidence
+        if s != primary and s not in compatible
+    ]
+    score -= 0.05 * min(len(conflicting), 3)
+
+    if len(lines) < 3:
+        score -= 0.03
+
+    if not lines:
+        # Only the reporter's description is available; nothing in the
+        # telemetry confirms it, so stay well short of "confident".
+        score = min(score, NO_LOG_CONFIDENCE_CAP)
+
+    # Model output that survived validation adds a little.
+    score += 0.01 * model_sections_used
     if retry_used:
-        score -= 0.05
+        score -= 0.04
 
-    return round(max(0.40, min(score, 0.95)), 2)
+    return round(max(0.30, min(score, 0.97)), 2)
+
+
+def estimate_confidence(incident, log_context):
+    """
+    Score confidence for an RCA from the evidence alone (no model input).
+    `log_context` must contain real log lines only (empty if none).
+    """
+    message = str(getattr(incident, "root_cause", "") or "")
+    evidence = extract_evidence(f"{log_context}\n{message}")
+    playbook = build_playbook_rca(incident, evidence)
+    return calculate_confidence_score(
+        evidence, log_context, message, playbook["confidence_score"],
+    )
 
 
 def classify_root_cause(evidence):
@@ -1701,7 +1811,7 @@ def classify_root_cause(evidence):
 # Main entry point
 # ---------------------------------------------------------------------------
 
-def generate_huggingface_rca(incident, log_context):
+def generate_huggingface_rca(incident, log_context, has_logs=True):
     if not should_use_huggingface_rca():
         raise RuntimeError("Hugging Face RCA disabled.")
 
@@ -1717,7 +1827,11 @@ def generate_huggingface_rca(incident, log_context):
     print(f"Evidence: {evidence}")
     print(f"Primary signal: {primary_signal}")
 
-    canonical_result = get_canonical_rca(evidence, incident)
+    # When there are no logs, log_context is built from the incident
+    # itself; it must not count as independent evidence for the score.
+    scoring_context = log_context if has_logs else ""
+
+    canonical_result = get_canonical_rca(evidence, incident, scoring_context)
     if canonical_result:
         print("CANONICAL RCA SELECTED")
         return {**canonical_result, "model_name": "canonical-rule-engine"}
@@ -1776,7 +1890,10 @@ def generate_huggingface_rca(incident, log_context):
                 playbook["summary"], playbook["steps"],
                 playbook["validation"], playbook["prevention"],
             ),
-            "confidence_score": playbook["confidence_score"],
+            "confidence_score": calculate_confidence_score(
+                evidence, scoring_context, incident_message,
+                playbook["confidence_score"],
+            ),
             "model_name": PLAYBOOK_MODEL_NAME,
         }
 
@@ -1843,9 +1960,11 @@ def generate_huggingface_rca(incident, log_context):
 
     confidence_score = calculate_confidence_score(
         evidence,
-        model_sections_used,
-        retry_used,
+        scoring_context,
+        incident_message,
         playbook["confidence_score"],
+        model_sections_used=model_sections_used,
+        retry_used=retry_used,
     )
 
     category = classify_root_cause(evidence)

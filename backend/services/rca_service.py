@@ -8,6 +8,7 @@ from sqlalchemy import or_, select
 from database import SessionLocal
 from db_models import Incident, Log, Report
 from services.huggingface_service import (
+    estimate_confidence,
     extract_evidence,
     generate_huggingface_rca,
     should_use_huggingface_rca,
@@ -17,6 +18,7 @@ from services.huggingface_service import (
 logger = logging.getLogger(__name__)
 
 MAX_LOGS_PER_INCIDENT = 30
+CONFIDENCE_SCORING_VERSION = "confidence-v2"
 
 
 def serialize_report(report):
@@ -492,6 +494,9 @@ def analyze_incident(incident_id):
         )
 
         signature_material = "|".join([
+            # Bump when scoring changes so stale reports are regenerated
+            # instead of being returned with their old confidence.
+            CONFIDENCE_SCORING_VERSION,
             str(incident.service_name or "").strip().lower(),
             incident_description,
             ",".join(sorted(evidence)),
@@ -548,7 +553,11 @@ def analyze_incident(incident_id):
                     "severity": baseline_analysis["severity"],
                     "root_cause": historical_report.root_cause,
                     "recommendation": historical_report.recommendation,
-                    "confidence_score": historical_report.confidence_score,
+                    # Score against this incident's logs rather than
+                    # copying the old report's number.
+                    "confidence_score": estimate_confidence(
+                        incident, log_context,
+                    ),
                 }
 
                 analysis_source = "historical-match"
@@ -602,6 +611,7 @@ def analyze_incident(incident_id):
                 model_analysis = generate_huggingface_rca(
                     incident,
                     log_context,
+                    has_logs=bool(logs),
                 )
 
                 print("Model returned successfully")
@@ -778,7 +788,9 @@ def analyze_log_without_incident(db, log):
         analysis = {
             "root_cause": historical_report.root_cause,
             "recommendation": historical_report.recommendation,
-            "confidence_score": historical_report.confidence_score,
+            "confidence_score": estimate_confidence(
+                pseudo_incident, log_context,
+            ),
         }
 
         model_name = "historical-rca-cache"
