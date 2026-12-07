@@ -1113,6 +1113,57 @@ a:focus-visible {
   line-height: 1.5;
 }
 
+/* Formatted recommendation (dashboard) */
+.recommendation-item > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rec-body {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.rec-section {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.rec-section:first-child {
+  border-top: none;
+  padding-top: 4px;
+}
+
+.rec-section:last-child {
+  padding-bottom: 0;
+}
+
+.rec-section-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.rec-section-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.rec-section-list li {
+  margin: 4px 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.rec-section-list li::marker {
+  color: var(--primary);
+}
+
 .rca-footer {
   display: flex;
   align-items: center;
@@ -2019,8 +2070,18 @@ a:focus-visible {
     background: #f0fdf4;
 }
 
-.recommendation-highlight p {
+.recommendation-highlight p,
+.recommendation-highlight .rec-body {
     color: #166534;
+}
+
+.recommendation-highlight .rec-section {
+    border-top-color: #bbf7d0;
+}
+
+.recommendation-highlight .rec-section-title,
+.recommendation-highlight .rec-section-list li::marker {
+    color: #15803d;
 }
 
 .report-empty-state {

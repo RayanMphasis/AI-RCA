@@ -1624,40 +1624,39 @@ async function analyzeIncident() {
       }
     );
 
-    if (!analysisResponse.ok) {
+    
+if (!analysisResponse.ok) {
+    const errorText = await analysisResponse.text();
 
-      const errorText = await analysisResponse.text();
-
-      throw new Error(
+    throw new Error(
         `RCA analysis failed (${analysisResponse.status}): ${errorText}`
-      );
-
-    }
-
-    const analysisResult = await analysisResponse.json();
-
-    const data = getData(analysisResult);
-
-    const report =
-      data?.report ||
-      data?.result ||
-      analysisResult?.report ||
-      data;
-
-    /* DISPLAY DIAGNOSIS */
-
-    renderDiagnosis(
-      report || {},
-      incident,
-      service,
-      message
     );
+}
 
-    /* UPDATE HISTORY */
+const analysisResult = await analysisResponse.json();
 
-    await refreshIncidentTable();
+const data = getData(analysisResult);
 
-  } catch (error) {
+const report =
+    data?.report ||
+    data?.result ||
+    analysisResult?.report ||
+    data;
+
+/* DISPLAY DIAGNOSIS */
+
+renderDiagnosis(
+    report || {},
+    incident,
+    service,
+    message
+);
+
+/* UPDATE HISTORY */
+
+await refreshIncidentTable();
+
+} catch (error) {
 
     console.error("RCA analysis failed:", error);
 
@@ -1684,15 +1683,16 @@ async function analyzeIncident() {
       </div>
     `;
 
-  } finally {
+} finally {
 
     button.disabled = false;
 
     button.innerHTML =
       '<i class="fa-solid fa-brain"></i> Analyze Incident';
 
-  }
 }
+}
+
 
 /* =====================================================
    9. PAGE INITIALIZATION

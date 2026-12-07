@@ -15,15 +15,28 @@ function escapeHtml(value) {
     })[char]);
 }
 
-// Format date and time.
-function formatDate(value) {
+// Format date and time as plain text, e.g. "07 Dec 2026, 05:27:11 AM".
+function formatDateText(value) {
     if (!value) return "-";
 
     const date = new Date(value);
 
-    return Number.isNaN(date.getTime())
-        ? escapeHtml(value)
-        : escapeHtml(date.toLocaleString());
+    if (Number.isNaN(date.getTime())) return String(value);
+
+    return date.toLocaleString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true
+    });
+}
+
+// Format date and time (HTML-escaped).
+function formatDate(value) {
+    return escapeHtml(formatDateText(value));
 }
 
 // Severity badge.
@@ -260,7 +273,7 @@ function renderReportHistory(reports) {
 
                 <div class="report-summary-item">
                     <span>Recommendation</span>
-                    <p>${escapeHtml(report.recommendation)}</p>
+                    ${window.recommendationHtml ? window.recommendationHtml(report.recommendation) : `<p>${escapeHtml(report.recommendation)}</p>`}
                 </div>
             </div>
 
@@ -425,7 +438,7 @@ function renderGeneratedReport(report, result = {}) {
 
             <div class="report-highlight-section recommendation-highlight">
                 <span>Recommended Resolution</span>
-                <p>${escapeHtml(report.recommendation)}</p>
+                ${window.recommendationHtml ? window.recommendationHtml(report.recommendation) : `<p>${escapeHtml(report.recommendation)}</p>`}
             </div>
 
             <div class="report-confidence">
@@ -536,7 +549,7 @@ function printReport(report) {
         ["Confidence", confidence !== null ? `${confidence.toFixed(0)}%` : "-"],
         ["Model", report.model_name],
         ["Logs Analyzed", report.logs_analyzed],
-        ["Generated At", report.generated_at]
+        ["Generated At", formatDateText(report.generated_at)]
     ];
 
     const rows = fields.map(([label, value]) => `
