@@ -354,7 +354,9 @@ async function loadRCAPanel() {
       if (modelEl) modelEl.textContent = latest.model_name || latest.model || "Model not recorded";
     }
     if (recommendations.length && recEl) {
-      recEl.textContent = recommendations[recommendations.length - 1].recommendation || recommendations[recommendations.length - 1].message || recEl.textContent;
+      const lastRec = recommendations[recommendations.length - 1];
+      const recText = lastRec.recommendation || lastRec.message;
+      if (recText && window.renderRecommendation) window.renderRecommendation(recEl, recText);
     }
   } catch (error) {
     console.error("RCA panel load failed", error);

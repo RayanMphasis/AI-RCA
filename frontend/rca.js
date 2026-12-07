@@ -150,7 +150,7 @@ if (analyzeButton) {
           <p><strong>Root cause:</strong> ${escapeHtml(report.root_cause || "Not available")}</p>
           <p><strong>Confidence:</strong> ${escapeHtml(report.confidence_score ?? "-")}</p>
           <p><strong>Recommendation:</strong></p>
-          <div style="white-space: pre-line;">${escapeHtml(report.recommendation || "No recommendation provided.")}</div>
+          ${window.recommendationHtml ? window.recommendationHtml(report.recommendation) : `<div style="white-space: pre-line;">${escapeHtml(report.recommendation || "No recommendation provided.")}</div>`}
         `;
       }
 

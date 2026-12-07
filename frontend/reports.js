@@ -260,7 +260,7 @@ function renderReportHistory(reports) {
 
                 <div class="report-summary-item">
                     <span>Recommendation</span>
-                    <p>${escapeHtml(report.recommendation)}</p>
+                    ${window.recommendationHtml ? window.recommendationHtml(report.recommendation) : `<p>${escapeHtml(report.recommendation)}</p>`}
                 </div>
             </div>
 
@@ -425,7 +425,7 @@ function renderGeneratedReport(report, result = {}) {
 
             <div class="report-highlight-section recommendation-highlight">
                 <span>Recommended Resolution</span>
-                <p>${escapeHtml(report.recommendation)}</p>
+                ${window.recommendationHtml ? window.recommendationHtml(report.recommendation) : `<p>${escapeHtml(report.recommendation)}</p>`}
             </div>
 
             <div class="report-confidence">

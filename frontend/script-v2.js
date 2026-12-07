@@ -523,8 +523,12 @@ function renderRCA(reports) {
         document.getElementById("dashboardRootCause").textContent =
             latest.root_cause || "Not available";
 
-        document.getElementById("dashboardRecommendation").textContent =
-            latest.recommendation || "No recommendation available";
+        const recEl = document.getElementById("dashboardRecommendation");
+        if (latest.recommendation && typeof window.renderRecommendation === "function") {
+            window.renderRecommendation(recEl, latest.recommendation);
+        } else {
+            recEl.textContent = latest.recommendation || "No recommendation available";
+        }
 
         const confidence =
             Number(latest.confidence_score || 0) * 100;
