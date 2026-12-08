@@ -4,12 +4,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Admin - User Management | AI-RCA</title>
+    <title>AI-RCA Admin Panel</title>
 
     <link rel="stylesheet"
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-
     <link rel="stylesheet" href="style.css">
 
     <style>
@@ -52,6 +50,34 @@
 
         .admin-container {
             padding: 30px;
+        }
+
+        .admin-tabs {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 22px;
+            border-bottom: 1px solid #e8eaf0;
+            flex-wrap: wrap;
+        }
+
+        .admin-tab {
+            border: none;
+            background: transparent;
+            padding: 13px 18px;
+            cursor: pointer;
+            color: #667085;
+            font-size: 14px;
+            border-bottom: 3px solid transparent;
+        }
+
+        .admin-tab.active {
+            color: #6258e8;
+            border-bottom-color: #6258e8;
+            font-weight: 600;
+        }
+
+        .admin-section[hidden] {
+            display: none !important;
         }
 
         .admin-header {
@@ -143,6 +169,51 @@
             color: #555;
         }
 
+        .activity-summary {
+            background: white;
+            border-radius: 12px;
+            padding: 20px 22px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+        }
+
+        .activity-summary strong {
+            display: block;
+            font-size: 28px;
+            margin: 8px 0 4px;
+            color: #263247;
+        }
+
+        .activity-table {
+            width: 100%;
+            min-width: 850px;
+            border-collapse: collapse;
+        }
+
+        .activity-table th,
+        .activity-table td {
+            padding: 14px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+            font-size: 13px;
+        }
+
+        .activity-table th {
+            color: #777;
+            font-size: 13px;
+            background: #fafbff;
+        }
+
+        .activity-action {
+            display: inline-block;
+            padding: 5px 9px;
+            border-radius: 20px;
+            background: #eeeaff;
+            color: #6258e8;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
         .admin-modal {
             display: none;
             position: fixed;
@@ -202,7 +273,6 @@
 
 <!-- ADMIN NAVIGATION -->
 <nav class="admin-navbar">
-
     <div>
         <h2>
             <i class="fa-solid fa-shield-halved"></i>
@@ -211,72 +281,168 @@
     </div>
 
     <div class="admin-nav-links">
-
         <a href="index.html">
-            <i class="fa-solid fa-house"></i>
-            Dashboard
+            <i class="fa-solid fa-house"></i> Dashboard
         </a>
 
         <a href="admin-users.html">
-            <i class="fa-solid fa-users"></i>
-            User Management
+            <i class="fa-solid fa-user-shield"></i> Admin Panel
         </a>
 
         <button type="button" onclick="logoutAdmin()">
-            <i class="fa-solid fa-right-from-bracket"></i>
-            Logout
+            <i class="fa-solid fa-right-from-bracket"></i> Logout
         </button>
-
     </div>
 </nav>
 
 
-<!-- USER MANAGEMENT -->
+<!-- ADMIN PANEL -->
 <div class="admin-container">
 
-    <div class="admin-header">
+    <!-- ADMIN TABS -->
+    <div class="admin-tabs" role="tablist">
 
-        <div>
-            <h1>
-                <i class="fa-solid fa-users"></i>
-                User Management
-            </h1>
+        <button type="button"
+                class="admin-tab active"
+                id="usersTab"
+                role="tab"
+                aria-selected="true"
+                aria-controls="usersSection"
+                onclick="showAdminSection('users')">
 
-            <p>Manage Admin and Developer accounts.</p>
-        </div>
+            <i class="fa-solid fa-users"></i>
+            User Management
+        </button>
 
-        <button class="admin-btn" onclick="openUserModal()">
-            <i class="fa-solid fa-user-plus"></i>
-            Add User
+        <button type="button"
+                class="admin-tab"
+                id="activityTab"
+                role="tab"
+                aria-selected="false"
+                aria-controls="activitySection"
+                onclick="showAdminSection('activity')">
+
+            <i class="fa-solid fa-clock-rotate-left"></i>
+            Activity Logs
         </button>
 
     </div>
 
 
-    <div class="admin-card">
+    <!-- USER MANAGEMENT SECTION -->
+    <section class="admin-section" id="usersSection">
 
-        <div id="message" class="admin-message">
-            Loading users...
+        <div class="admin-header">
+
+            <div>
+                <h1>
+                    <i class="fa-solid fa-users"></i>
+                    User Management
+                </h1>
+
+                <p>Manage Admin and Developer accounts.</p>
+            </div>
+
+            <button class="admin-btn" onclick="openUserModal()">
+                <i class="fa-solid fa-user-plus"></i>
+                Add User
+            </button>
+
         </div>
 
-        <table class="admin-table">
+        <div class="admin-card">
 
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Username</th>
-                    <th>Email</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
+            <div id="message" class="admin-message">
+                Loading users...
+            </div>
 
-            <tbody id="usersTable"></tbody>
+            <table class="admin-table">
 
-        </table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
 
-    </div>
+                <tbody id="usersTable"></tbody>
+
+            </table>
+
+        </div>
+
+    </section>
+
+
+    <!-- ACTIVITY LOGS SECTION -->
+    <section class="admin-section" id="activitySection" hidden>
+
+        <div class="admin-header">
+
+            <div>
+                <h1>
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    Activity Logs
+                </h1>
+
+                <p>Monitor administrative and user activities.</p>
+            </div>
+
+            <button class="admin-btn"
+                    type="button"
+                    onclick="loadActivities()">
+
+                <i class="fa-solid fa-rotate"></i>
+                Refresh
+            </button>
+
+        </div>
+
+        <div class="activity-summary">
+
+            <i class="fa-solid fa-chart-line"></i>
+
+            <strong id="totalActivities">0</strong>
+
+            <span>Total recorded activities</span>
+
+        </div>
+
+        <div class="admin-card">
+
+            <h3 style="margin-bottom:18px;">
+                <i class="fa-solid fa-history"></i>
+                Recent Activities
+            </h3>
+
+            <div id="activityMessage" class="admin-message">
+                Select Activity Logs to load records.
+            </div>
+
+            <table class="activity-table">
+
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Username</th>
+                        <th>Action</th>
+                        <th>Description</th>
+                        <th>IP Address</th>
+                        <th>Date &amp; Time</th>
+                    </tr>
+                </thead>
+
+                <tbody id="activityTable"></tbody>
+
+            </table>
+
+        </div>
+
+    </section>
 
 </div>
 
@@ -359,7 +525,6 @@ function getToken() {
 function checkAdminSession() {
 
     const token = getToken();
-
     const storedUser = sessionStorage.getItem("ai_rca_user");
 
     if (!token || !storedUser) {
@@ -368,6 +533,7 @@ function checkAdminSession() {
     }
 
     try {
+
         const user = JSON.parse(storedUser);
 
         if (user.role !== "ADMIN") {
@@ -377,8 +543,10 @@ function checkAdminSession() {
         }
 
     } catch (error) {
+
         window.location.href = "login.html";
         return false;
+
     }
 
     return true;
@@ -427,22 +595,18 @@ async function loadUsers() {
 
             const row = document.createElement("tr");
 
-            // ID
             const idCell = document.createElement("td");
             idCell.textContent = user.id;
             row.appendChild(idCell);
 
-            // USERNAME
             const usernameCell = document.createElement("td");
             usernameCell.textContent = user.username;
             row.appendChild(usernameCell);
 
-            // EMAIL
             const emailCell = document.createElement("td");
             emailCell.textContent = user.email;
             row.appendChild(emailCell);
 
-            // ROLE
             const roleCell = document.createElement("td");
             const roleBadge = document.createElement("span");
 
@@ -456,7 +620,6 @@ async function loadUsers() {
             roleCell.appendChild(roleBadge);
             row.appendChild(roleCell);
 
-            // STATUS
             const statusCell = document.createElement("td");
             const statusBadge = document.createElement("span");
 
@@ -471,7 +634,6 @@ async function loadUsers() {
             statusCell.appendChild(statusBadge);
             row.appendChild(statusCell);
 
-            // ACTION
             const actionCell = document.createElement("td");
             const actionButton = document.createElement("button");
 
@@ -615,11 +777,155 @@ document.getElementById("userForm").addEventListener(
 );
 
 
+// SWITCH ADMIN SECTIONS
+function showAdminSection(section) {
+
+    const showUsers = section === "users";
+
+    document.getElementById("usersSection").hidden = !showUsers;
+    document.getElementById("activitySection").hidden = showUsers;
+
+    document.getElementById("usersTab")
+        .classList.toggle("active", showUsers);
+
+    document.getElementById("activityTab")
+        .classList.toggle("active", !showUsers);
+
+    document.getElementById("usersTab")
+        .setAttribute("aria-selected", String(showUsers));
+
+    document.getElementById("activityTab")
+        .setAttribute("aria-selected", String(!showUsers));
+
+    if (!showUsers) {
+        loadActivities();
+    }
+
+}
+
+
+// LOAD ACTIVITY LOGS
+async function loadActivities() {
+
+    if (!checkAdminSession()) return;
+
+    const message = document.getElementById("activityMessage");
+    const tbody = document.getElementById("activityTable");
+
+    message.textContent = "Loading activities...";
+    message.style.color = "#555";
+
+    tbody.innerHTML = "";
+
+    try {
+
+        const response = await fetch(
+            `${API_URL}/auth/activity-logs`,
+            {
+                headers: {
+                    "Authorization": `Bearer ${getToken()}`
+                }
+            }
+        );
+
+        if (response.status === 401) {
+            logoutAdmin();
+            return;
+        }
+
+        if (response.status === 403) {
+            message.textContent = "Admin access required.";
+            message.style.color = "#cc3333";
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error("Unable to load activity logs.");
+        }
+
+        const data = await response.json();
+
+        const activities = Array.isArray(data.activities)
+            ? data.activities
+            : [];
+
+        document.getElementById("totalActivities").textContent =
+            data.total ?? activities.length;
+
+        if (activities.length === 0) {
+            message.textContent = "No activities found.";
+            return;
+        }
+
+        message.textContent = "";
+
+        activities.forEach(log => {
+
+            const row = document.createElement("tr");
+
+            const values = [
+                log.id,
+                log.username || "-",
+                log.action || "-",
+                log.description || "-",
+                log.ip_address || "-",
+                formatActivityDate(log.created_at)
+            ];
+
+            values.forEach((value, index) => {
+
+                const cell = document.createElement("td");
+
+                if (index === 2) {
+
+                    const badge = document.createElement("span");
+                    badge.className = "activity-action";
+                    badge.textContent = String(value);
+
+                    cell.appendChild(badge);
+
+                } else {
+
+                    cell.textContent = String(value);
+
+                }
+
+                row.appendChild(cell);
+
+            });
+
+            tbody.appendChild(row);
+
+        });
+
+    } catch (error) {
+
+        message.textContent = error.message;
+        message.style.color = "#cc3333";
+
+    }
+
+}
+
+
+// FORMAT DATE
+function formatActivityDate(value) {
+
+    if (!value) return "-";
+
+    const date = new Date(value);
+
+    return Number.isNaN(date.getTime())
+        ? "-"
+        : date.toLocaleString();
+
+}
+
+
 // ADMIN LOGOUT
 function logoutAdmin() {
 
     sessionStorage.removeItem("ai_rca_token");
-
     sessionStorage.removeItem("ai_rca_user");
 
     window.location.href = "login.html";

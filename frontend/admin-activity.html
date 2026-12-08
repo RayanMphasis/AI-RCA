@@ -1,0 +1,372 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - Activity Logs | AI-RCA</title>
+
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background: #f4f6fb;
+            color: #263247;
+        }
+
+        .navbar {
+            background: #17243b;
+            color: white;
+            padding: 18px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .navbar h2 {
+            font-size: 21px;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .nav-links a {
+            color: white;
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+        .nav-links a:hover {
+            color: #7db5ff;
+        }
+
+        .container {
+            max-width: 1250px;
+            margin: 35px auto;
+            padding: 0 20px;
+        }
+
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .page-header h1 {
+            font-size: 26px;
+            margin-bottom: 7px;
+        }
+
+        .page-header p {
+            color: #778397;
+            font-size: 14px;
+        }
+
+        .refresh-btn {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 11px 18px;
+            border-radius: 7px;
+            cursor: pointer;
+        }
+
+        .refresh-btn:hover {
+            background: #1d4ed8;
+        }
+
+        .summary-card {
+            background: white;
+            padding: 22px;
+            border-radius: 10px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+            margin-bottom: 25px;
+        }
+
+        .summary-card i {
+            color: #2563eb;
+            font-size: 22px;
+            margin-bottom: 12px;
+        }
+
+        .summary-card h3 {
+            font-size: 28px;
+            margin-bottom: 5px;
+        }
+
+        .summary-card p {
+            color: #778397;
+            font-size: 14px;
+        }
+
+        .table-card {
+            background: white;
+            border-radius: 10px;
+            padding: 22px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+            overflow-x: auto;
+        }
+
+        .table-card h2 {
+            font-size: 18px;
+            margin-bottom: 20px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 850px;
+        }
+
+        th, td {
+            padding: 15px 12px;
+            text-align: left;
+            border-bottom: 1px solid #edf0f5;
+            font-size: 13px;
+        }
+
+        th {
+            background: #f8faff;
+            color: #667085;
+            font-weight: 600;
+        }
+
+        .action {
+            display: inline-block;
+            padding: 5px 9px;
+            border-radius: 5px;
+            font-size: 11px;
+            font-weight: bold;
+            background: #e8efff;
+            color: #2457b2;
+        }
+
+        .status {
+            text-align: center;
+            padding: 25px;
+            color: #778397;
+        }
+
+        .error {
+            color: #dc2626;
+        }
+
+        @media (max-width: 600px) {
+            .navbar {
+                padding: 16px;
+            }
+
+            .container {
+                margin-top: 22px;
+            }
+
+            .page-header h1 {
+                font-size: 22px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <nav class="navbar">
+        <h2><i class="fas fa-shield-halved"></i> AI-RCA Admin</h2>
+
+        <div class="nav-links">
+            <a href="admin-users.html">
+                <i class="fas fa-users"></i> User Management
+            </a>
+
+            <a href="admin-activity.html">
+                <i class="fas fa-clock-rotate-left"></i> Activity Logs
+            </a>
+
+            <a href="login.html" onclick="logoutAdmin(event)">
+                <i class="fas fa-sign-out-alt"></i> Logout
+            </a>
+        </div>
+    </nav>
+
+    <main class="container">
+
+        <div class="page-header">
+            <div>
+                <h1>Activity Logs</h1>
+                <p>Monitor and review administrative and user activities.</p>
+            </div>
+
+            <button class="refresh-btn" onclick="loadActivities()">
+                <i class="fas fa-sync-alt"></i> Refresh
+            </button>
+        </div>
+
+        <div class="summary-card">
+            <i class="fas fa-chart-line"></i>
+            <h3 id="totalActivities">0</h3>
+            <p>Total recorded activities</p>
+        </div>
+
+        <section class="table-card">
+            <h2><i class="fas fa-history"></i> Recent Activities</h2>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Username</th>
+                        <th>Action</th>
+                        <th>Description</th>
+                        <th>IP Address</th>
+                        <th>Date & Time</th>
+                    </tr>
+                </thead>
+
+                <tbody id="activityTable">
+                    <tr>
+                        <td colspan="6" class="status">
+                            Loading activities...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div id="message" class="status"></div>
+        </section>
+
+    </main>
+
+    <script>
+        const API_URL = "http://127.0.0.1:8000";
+
+        function getToken() {
+            return sessionStorage.getItem("ai_rca_token");
+        }
+
+        function logoutAdmin(event) {
+            event.preventDefault();
+            sessionStorage.removeItem("ai_rca_token");
+            sessionStorage.removeItem("ai_rca_user");
+            window.location.href = "login.html";
+        }
+
+        async function loadActivities() {
+            const token = getToken();
+            const table = document.getElementById("activityTable");
+            const message = document.getElementById("message");
+
+            message.textContent = "";
+            table.innerHTML = `
+                <tr>
+                    <td colspan="6" class="status">Loading activities...</td>
+                </tr>
+            `;
+
+            if (!token) {
+                table.innerHTML = "";
+                message.textContent = "Please log in as Admin.";
+                message.className = "status error";
+                return;
+            }
+
+            try {
+                const response = await fetch(
+                    `${API_URL}/auth/activity-logs`,
+                    {
+                        method: "GET",
+                        headers: {
+                            "Authorization": `Bearer ${token}`
+                        }
+                    }
+                );
+
+                if (response.status === 401 || response.status === 403) {
+                    table.innerHTML = "";
+                    message.textContent =
+                        "Access denied. Please log in again with an Admin account.";
+                    message.className = "status error";
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error("Unable to load activity logs.");
+                }
+
+                const data = await response.json();
+
+                document.getElementById("totalActivities").textContent =
+                    data.total ?? 0;
+
+                if (!data.activities || data.activities.length === 0) {
+                    table.innerHTML = `
+                        <tr>
+                            <td colspan="6" class="status">
+                                No activities found.
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+
+                table.innerHTML = data.activities.map(log => `
+                    <tr>
+                        <td>${escapeHTML(log.id)}</td>
+                        <td>${escapeHTML(log.username)}</td>
+                        <td>
+                            <span class="action">
+                                ${escapeHTML(log.action)}
+                            </span>
+                        </td>
+                        <td>${escapeHTML(log.description || "-")}</td>
+                        <td>${escapeHTML(log.ip_address || "-")}</td>
+                        <td>${formatDate(log.created_at)}</td>
+                    </tr>
+                `).join("");
+
+            } catch (error) {
+                table.innerHTML = "";
+                message.textContent = error.message;
+                message.className = "status error";
+            }
+        }
+
+        function escapeHTML(value) {
+            return String(value ?? "").replace(/[&<>"']/g, char => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;"
+            })[char]);
+        }
+
+        function formatDate(value) {
+            if (!value) return "-";
+
+            const date = new Date(value);
+
+            return isNaN(date.getTime())
+                ? "-"
+                : date.toLocaleString();
+        }
+
+        document.addEventListener("DOMContentLoaded", loadActivities);
+    </script>
+
+</body>
+</html>

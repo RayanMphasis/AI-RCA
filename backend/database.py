@@ -60,7 +60,7 @@ Base = declarative_base()
 
 
 def init_db():
-    from db_models import Alert, Incident, Log, Recommendation, Report, User
+    from db_models import Alert, Incident, Log, Recommendation, Report, User, ActivityLog
 
     Base.metadata.create_all(bind=engine)
 
