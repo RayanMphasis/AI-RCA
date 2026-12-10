@@ -443,10 +443,10 @@ def get_database_alerts():
     db = SessionLocal()
 
     try:
+        # Fetch all alerts from the database
         alerts = (
             db.query(Alert)
             .order_by(Alert.created_at.desc())
-            .limit(60)
             .all()
         )
 
@@ -473,9 +473,16 @@ def get_database_alerts():
 
         return success_response(result)
 
+    except Exception:
+        db.rollback()
+        logger.exception("Failed to fetch database alerts")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to fetch alerts"
+        )
+
     finally:
         db.close()
-
 
 # -------------------------------------------------------------------
 # Alert management endpoints

@@ -1,8 +1,6 @@
-
 window.API_URL = window.API_URL || "http://127.0.0.1:8000";
 
 let currentAlerts = [];
-
 
 // --------------------------------------------------
 // Normalize API response
@@ -27,7 +25,6 @@ function normalizeAlertsResponse(payload) {
     return [];
 }
 
-
 // --------------------------------------------------
 // Notification badge
 // --------------------------------------------------
@@ -49,8 +46,10 @@ function updateNotificationBadge(count) {
         void badge.offsetWidth;
         badge.classList.add("pulse");
     }
-}
 
+    // Hide badge when there are no NEW alerts
+    badge.style.display = count > 0 ? "inline-flex" : "none";
+}
 
 // --------------------------------------------------
 // Update summary cards
@@ -81,7 +80,6 @@ function updateAlertOverview(alerts) {
     if (acknowledgedElement) acknowledgedElement.textContent = acknowledgedCount;
     if (resolvedElement) resolvedElement.textContent = resolvedCount;
 }
-
 
 // --------------------------------------------------
 // Mobile notification status
@@ -116,7 +114,6 @@ function createNotificationStatus(alert) {
     return status;
 }
 
-
 // --------------------------------------------------
 // Alert status display
 // --------------------------------------------------
@@ -145,7 +142,6 @@ function createAlertStatus(alert) {
     return status;
 }
 
-
 // --------------------------------------------------
 // Alert metadata: ID, Log ID and timestamp
 // --------------------------------------------------
@@ -170,7 +166,6 @@ function createAlertMetadata(alert) {
 
     return metadata;
 }
-
 
 // --------------------------------------------------
 // Alert action buttons
@@ -254,7 +249,6 @@ function createAlertActions(alert) {
 
     return actions;
 }
-
 
 // --------------------------------------------------
 // Search and filter toolbar
@@ -379,7 +373,6 @@ function createFilterToolbar(container) {
     return toolbar;
 }
 
-
 // --------------------------------------------------
 // Filter alert records
 // --------------------------------------------------
@@ -443,7 +436,6 @@ function getFilteredAlerts() {
         );
     });
 }
-
 
 // --------------------------------------------------
 // Render filtered alerts
@@ -551,7 +543,6 @@ function renderFilteredAlerts() {
     });
 }
 
-
 // --------------------------------------------------
 // Update alert status through backend API
 // --------------------------------------------------
@@ -602,7 +593,6 @@ async function updateAlertStatus(alertId, action, button) {
     }
 }
 
-
 // --------------------------------------------------
 // Load alerts from backend
 // --------------------------------------------------
@@ -632,7 +622,14 @@ async function loadAlerts() {
 
         currentAlerts = normalizeAlertsResponse(payload);
 
-        updateNotificationBadge(currentAlerts.length);
+        // Count only NEW alerts in the notification bell
+        const unreadCount = currentAlerts.filter(alert =>
+            String(alert.status || "NEW").toUpperCase() === "NEW"
+        ).length;
+
+        updateNotificationBadge(unreadCount);
+
+        // Keep all alert totals and status cards unchanged
         updateAlertOverview(currentAlerts);
 
         createFilterToolbar(container);
@@ -644,6 +641,7 @@ async function loadAlerts() {
         if (notificationCount) {
             notificationCount.textContent = "0";
             notificationCount.dataset.count = "0";
+            notificationCount.style.display = "none";
         }
 
         container.innerHTML = "";
@@ -664,7 +662,6 @@ async function loadAlerts() {
         container.appendChild(errorCard);
     }
 }
-
 
 // --------------------------------------------------
 // Automatic refresh

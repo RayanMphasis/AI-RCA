@@ -1,403 +1,548 @@
 /*
- * Dashboard alert integration
+ * AI-RCA Dashboard API Integration
  *
- * Requires dashboard-api.js to load before dashboard.js.
- * dashboard-api.js should define:
- *
- * window.RCA_API_URL = "http://127.0.0.1:8000";
+ * Backend:
+ * http://127.0.0.1:8000
  */
+
+// --------------------------------------------------
+// API CONFIGURATION
+// --------------------------------------------------
 
 window.API_URL = window.API_URL || "http://127.0.0.1:8000";
 window.RCA_API_URL = window.RCA_API_URL || window.API_URL;
 
-async function loadAlerts() {
-  const container = document.querySelector(
-    ".alert-list"
-  );
 
-  const notificationCount =
-    document.getElementById(
-      "notificationCount"
-    );
+// --------------------------------------------------
+// LOAD DASHBOARD SUMMARY
+// --------------------------------------------------
 
-  if (!container) {
-    console.warn(
-      "Alert container '.alert-list' was not found."
-    );
+async function loadDashboardSummary() {
+    try {
+        const response = await fetch(
+            `${window.API_URL}/dashboard`,
+            {
+                method: "GET",
+                headers: {
+                    Accept: "application/json"
+                }
+            }
+        );
 
-    return;
-  }
-
-  container.innerHTML = `
-    <p class="loading-message">
-      Loading alerts...
-    </p>
-  `;
-
-  try {
-    if (!window.RCA_API_URL) {
-      throw new Error(
-        "Backend API URL is not configured."
-      );
-    }
-
-    const response = await fetch(
-      `${window.RCA_API_URL}/alerts`,
-      {
-        method: "GET",
-        headers: {
-          Accept: "application/json"
+        if (!response.ok) {
+            throw new Error(
+                `Dashboard request failed with HTTP ${response.status}`
+            );
         }
-      }
-    );
 
-    if (!response.ok) {
-      throw new Error(
-        `Alerts request failed with HTTP ${response.status}`
-      );
+        const payload = await response.json();
+        const data = payload?.data || {};
+        const summary = data.summary || {};
+
+        console.log("Dashboard summary loaded:", summary);
+
+        const summaryElements = {
+            totalIncidents: summary.total_incidents,
+            totalLogs: summary.total_logs,
+            totalReports: summary.total_reports,
+            totalRecommendations: summary.total_recommendations
+        };
+
+        Object.entries(summaryElements).forEach(([id, value]) => {
+            const element = document.getElementById(id);
+
+            if (element && value !== undefined && value !== null) {
+                element.textContent = value;
+            }
+        });
+
+        return summary;
+
+    } catch (error) {
+        console.error(
+            "Dashboard summary loading failed:",
+            error
+        );
+
+        return null;
     }
-
-    const result = await response.json();
-
-    const alerts = normalizeAlertsResponse(
-      result
-    );
-
-    renderAlerts(
-      container,
-      alerts
-    );
-
-    if (notificationCount) {
-      notificationCount.textContent =
-        String(alerts.length);
-    }
-  } catch (error) {
-    console.error(
-      "Alerts loading failed:",
-      error
-    );
-
-    if (notificationCount) {
-      notificationCount.textContent = "0";
-    }
-
-    renderAlertsError(
-      container,
-      error.message
-    );
-  }
 }
 
+
+// --------------------------------------------------
+// LOAD ALERTS
+// --------------------------------------------------
+
+async function loadAlerts() {
+    const container = document.querySelector(".alert-list");
+
+    if (!container) {
+        return;
+    }
+
+    container.innerHTML = `
+        <p class="loading-message">
+            Loading alerts...
+        </p>
+    `;
+
+    try {
+        const response = await fetch(
+            `${window.RCA_API_URL}/alerts`,
+            {
+                method: "GET",
+                headers: {
+                    Accept: "application/json"
+                }
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error(
+                `Alerts request failed with HTTP ${response.status}`
+            );
+        }
+
+        const result = await response.json();
+
+        const alerts = normalizeAlertsResponse(result);
+
+        renderAlerts(container, alerts);
+
+    } catch (error) {
+        console.error(
+            "Alerts loading failed:",
+            error
+        );
+
+        renderAlertsError(
+            container,
+            error.message
+        );
+    }
+}
+
+
+// --------------------------------------------------
+// NORMALIZE ALERT API RESPONSE
+// --------------------------------------------------
 
 function normalizeAlertsResponse(result) {
-  /*
-   * Supported response formats:
-   *
-   * [ ... ]
-   *
-   * {
-   *   success: true,
-   *   data: [ ... ]
-   * }
-   *
-   * {
-   *   success: true,
-   *   data: {
-   *     alerts: [ ... ]
-   *   }
-   * }
-   *
-   * {
-   *   alerts: [ ... ]
-   * }
-   *
-   * {
-   *   success: true,
-   *   data: {
-   *     alert: "...",
-   *     severity: "High"
-   *   }
-   * }
-   */
 
-  if (Array.isArray(result)) {
-    return result;
-  }
+    if (Array.isArray(result)) {
+        return result;
+    }
 
-  if (
-    result &&
-    Array.isArray(result.data)
-  ) {
-    return result.data;
-  }
+    if (
+        result &&
+        Array.isArray(result.data)
+    ) {
+        return result.data;
+    }
 
-  if (
-    result &&
-    result.data &&
-    Array.isArray(result.data.alerts)
-  ) {
-    return result.data.alerts;
-  }
+    if (
+        result &&
+        result.data &&
+        Array.isArray(result.data.alerts)
+    ) {
+        return result.data.alerts;
+    }
 
-  if (
-    result &&
-    Array.isArray(result.alerts)
-  ) {
-    return result.alerts;
-  }
+    if (
+        result &&
+        Array.isArray(result.alerts)
+    ) {
+        return result.alerts;
+    }
 
-  if (
-    result &&
-    result.data &&
-    typeof result.data === "object"
-  ) {
-    return [result.data];
-  }
+    if (
+        result &&
+        result.data &&
+        typeof result.data === "object"
+    ) {
+        return [result.data];
+    }
 
-  return [];
+    return [];
 }
 
 
-function renderAlerts(
-  container,
-  alerts
-) {
-  container.innerHTML = "";
+// --------------------------------------------------
+// RENDER ALERTS
+// --------------------------------------------------
 
-  if (alerts.length === 0) {
-    const emptyItem = document.createElement(
-      "div"
-    );
+function renderAlerts(container, alerts) {
 
-    emptyItem.className =
-      "alert-item alert-empty";
+    container.innerHTML = "";
 
-    const title = document.createElement(
-      "strong"
-    );
+    if (!alerts.length) {
+        const emptyItem = document.createElement("div");
 
-    title.textContent = "No active alerts";
+        emptyItem.className = "alert-item alert-empty";
 
-    const message = document.createElement(
-      "p"
-    );
+        const title = document.createElement("strong");
+        title.textContent = "No active alerts";
 
-    message.textContent =
-      "The monitoring system has not returned any alerts.";
+        const message = document.createElement("p");
 
-    emptyItem.appendChild(title);
-    emptyItem.appendChild(message);
-    container.appendChild(emptyItem);
+        message.textContent =
+            "The monitoring system has not returned any alerts.";
 
-    return;
-  }
+        emptyItem.appendChild(title);
+        emptyItem.appendChild(message);
 
-  alerts.forEach((alert) => {
-    const alertElement =
-      createAlertElement(alert);
+        container.appendChild(emptyItem);
 
-    container.appendChild(alertElement);
-  });
+        return;
+    }
+
+    alerts.forEach(alert => {
+        const alertElement = createAlertElement(alert);
+
+        container.appendChild(alertElement);
+    });
 }
 
+
+// --------------------------------------------------
+// CREATE ALERT ELEMENT
+// --------------------------------------------------
 
 function createAlertElement(alert) {
-  const alertElement = document.createElement(
-    "div"
-  );
 
-  alertElement.className = "alert-item";
+    const alertElement = document.createElement("div");
 
-  const indicator = document.createElement(
-    "span"
-  );
+    alertElement.className = "alert-item";
 
-  indicator.className =
-    `alert-indicator ${getAlertColourClass(
-      alert
-    )}`;
+    const indicator = document.createElement("span");
 
-  const content = document.createElement(
-    "div"
-  );
+    indicator.className =
+        `alert-indicator ${getAlertColourClass(alert)}`;
 
-  const titleElement = document.createElement(
-    "strong"
-  );
+    const content = document.createElement("div");
 
-  titleElement.textContent = getAlertTitle(
-    alert
-  );
+    const titleElement = document.createElement("strong");
 
-  const messageElement = document.createElement(
-    "p"
-  );
+    titleElement.textContent = getAlertTitle(alert);
 
-  messageElement.textContent = getAlertMessage(
-    alert
-  );
+    const messageElement = document.createElement("p");
 
-  content.appendChild(titleElement);
-  content.appendChild(messageElement);
+    messageElement.textContent = getAlertMessage(alert);
 
-  alertElement.appendChild(indicator);
-  alertElement.appendChild(content);
+    content.appendChild(titleElement);
+    content.appendChild(messageElement);
 
-  return alertElement;
+    alertElement.appendChild(indicator);
+    alertElement.appendChild(content);
+
+    return alertElement;
 }
 
+
+// --------------------------------------------------
+// GET ALERT TITLE
+// --------------------------------------------------
 
 function getAlertTitle(alert) {
-  return (
-    alert.title ||
-    alert.alert ||
-    alert.name ||
-    alert.severity ||
-    "System Alert"
-  );
+
+    return (
+        alert.title ||
+        alert.alert ||
+        alert.name ||
+        alert.severity ||
+        "System Alert"
+    );
 }
 
+
+// --------------------------------------------------
+// GET ALERT MESSAGE
+// --------------------------------------------------
 
 function getAlertMessage(alert) {
-  return (
-    alert.message ||
-    alert.description ||
-    alert.root_cause ||
-    alert.recommendation ||
-    "An alert was detected by the monitoring system."
-  );
+
+    return (
+        alert.message ||
+        alert.description ||
+        alert.root_cause ||
+        alert.recommendation ||
+        "An alert was detected by the monitoring system."
+    );
 }
 
+
+// --------------------------------------------------
+// GET ALERT COLOUR
+// --------------------------------------------------
 
 function getAlertColourClass(alert) {
-  const severity = String(
-    alert.severity ||
-    alert.level ||
-    ""
-  ).toUpperCase();
 
-  if (
-    severity === "CRITICAL" ||
-    severity === "HIGH" ||
-    severity === "ERROR"
-  ) {
-    return "alert-red";
-  }
+    const severity = String(
+        alert.severity ||
+        alert.level ||
+        ""
+    ).toUpperCase();
 
-  if (
-    severity === "MEDIUM" ||
-    severity === "WARNING" ||
-    severity === "WARN"
-  ) {
-    return "alert-orange";
-  }
+    if (
+        severity === "CRITICAL" ||
+        severity === "HIGH" ||
+        severity === "ERROR"
+    ) {
+        return "alert-red";
+    }
 
-  return "alert-green";
+    if (
+        severity === "MEDIUM" ||
+        severity === "WARNING" ||
+        severity === "WARN"
+    ) {
+        return "alert-orange";
+    }
+
+    return "alert-green";
 }
 
 
-function renderAlertsError(
-  container,
-  errorMessage
-) {
-  container.innerHTML = "";
+// --------------------------------------------------
+// ALERT ERROR DISPLAY
+// --------------------------------------------------
 
-  const errorItem = document.createElement(
-    "div"
-  );
+function renderAlertsError(container, errorMessage) {
 
-  errorItem.className =
-    "alert-item alert-error";
+    container.innerHTML = "";
 
-  const title = document.createElement(
-    "strong"
-  );
+    const errorItem = document.createElement("div");
 
-  title.textContent =
-    "Unable to load alerts";
+    errorItem.className = "alert-item alert-error";
 
-  const message = document.createElement(
-    "p"
-  );
+    const title = document.createElement("strong");
 
-  message.textContent =
-    errorMessage ||
-    "The backend could not be reached.";
+    title.textContent = "Unable to load alerts";
 
-  errorItem.appendChild(title);
-  errorItem.appendChild(message);
-  container.appendChild(errorItem);
+    const message = document.createElement("p");
+
+    message.textContent =
+        errorMessage ||
+        "The backend could not be reached.";
+
+    errorItem.appendChild(title);
+    errorItem.appendChild(message);
+
+    container.appendChild(errorItem);
 }
+
+
+// --------------------------------------------------
+// LOAD RCA PANEL
+// --------------------------------------------------
 
 async function loadRCAPanel() {
-  try {
-    const response = await fetch(`${window.API_URL}/dashboard`);
-    if (!response.ok) throw new Error(`Dashboard request failed: ${response.status}`);
-    const payload = await response.json();
-    const data = payload?.data || {};
-    const reports = Array.isArray(data.reports) ? data.reports : [];
-    const recommendations = Array.isArray(data.recommendations) ? data.recommendations : [];
-    const latest = reports.length ? reports[reports.length - 1] : null;
 
-    const rootCauseEl = document.getElementById("dashboardRootCause");
-    const confidenceEl = document.getElementById("dashboardConfidence");
-    const fillEl = document.getElementById("dashboardConfidenceFill");
-    const modelEl = document.getElementById("dashboardModelName");
-    const recEl = document.getElementById("dashboardRecommendation");
+    try {
+        const response = await fetch(
+            `${window.API_URL}/dashboard`
+        );
 
-    if (latest) {
-      if (rootCauseEl) rootCauseEl.textContent = latest.root_cause || latest.rootCause || "No RCA report loaded.";
-      const conf = latest.confidence_score != null ? Number(latest.confidence_score) * 100 : 0;
-      if (confidenceEl) confidenceEl.textContent = `${conf.toFixed(0)}%`;
-      if (fillEl) fillEl.style.width = `${conf}%`;
-      if (modelEl) modelEl.textContent = latest.model_name || latest.model || "Model not recorded";
+        if (!response.ok) {
+            throw new Error(
+                `Dashboard request failed: ${response.status}`
+            );
+        }
+
+        const payload = await response.json();
+
+        const data = payload?.data || {};
+
+        const reports = Array.isArray(data.reports)
+            ? data.reports
+            : [];
+
+        const recommendations = Array.isArray(data.recommendations)
+            ? data.recommendations
+            : [];
+
+        const latest = reports.length
+            ? reports[reports.length - 1]
+            : null;
+
+        const rootCauseEl =
+            document.getElementById("dashboardRootCause");
+
+        const confidenceEl =
+            document.getElementById("dashboardConfidence");
+
+        const fillEl =
+            document.getElementById("dashboardConfidenceFill");
+
+        const modelEl =
+            document.getElementById("dashboardModelName");
+
+        const recEl =
+            document.getElementById("dashboardRecommendation");
+
+        if (latest) {
+
+            if (rootCauseEl) {
+                rootCauseEl.textContent =
+                    latest.root_cause ||
+                    latest.rootCause ||
+                    "No RCA report loaded.";
+            }
+
+            const confidence =
+                latest.confidence_score != null
+                    ? Number(latest.confidence_score) * 100
+                    : 0;
+
+            if (confidenceEl) {
+                confidenceEl.textContent =
+                    `${confidence.toFixed(0)}%`;
+            }
+
+            if (fillEl) {
+                fillEl.style.width =
+                    `${Math.max(0, Math.min(100, confidence))}%`;
+            }
+
+            if (modelEl) {
+                modelEl.textContent =
+                    latest.model_name ||
+                    latest.model ||
+                    "Model not recorded";
+            }
+        }
+
+        if (recommendations.length && recEl) {
+
+            const lastRecommendation =
+                recommendations[recommendations.length - 1];
+
+            const recommendationText =
+                lastRecommendation.recommendation ||
+                lastRecommendation.message;
+
+            if (
+                recommendationText &&
+                typeof window.renderRecommendation === "function"
+            ) {
+                window.renderRecommendation(
+                    recEl,
+                    recommendationText
+                );
+            }
+        }
+
+    } catch (error) {
+        console.error(
+            "RCA panel load failed:",
+            error
+        );
     }
-    if (recommendations.length && recEl) {
-      const lastRec = recommendations[recommendations.length - 1];
-      const recText = lastRec.recommendation || lastRec.message;
-      if (recText && window.renderRecommendation) window.renderRecommendation(recEl, recText);
-    }
-  } catch (error) {
-    console.error("RCA panel load failed", error);
-  }
 }
+
+
+// --------------------------------------------------
+// LOAD INCIDENT SELECTOR
+// --------------------------------------------------
 
 async function loadIncidentSelector() {
-  const selector = document.getElementById("incidentSelector");
-  if (!selector) return;
-  try {
-    const response = await fetch(`${window.API_URL}/incidents`);
-    if (!response.ok) throw new Error(`Incidents request failed: ${response.status}`);
-    const payload = await response.json();
-    const data = payload?.data || {};
-    const incidents = Array.isArray(data.incidents) ? data.incidents : (Array.isArray(data) ? data : []);
-    if (!incidents.length) {
-      ["Payment Service", "User Service", "Order Service", "Notification Service", "Inventory Service", "API Gateway"].forEach((name, i) => {
-        const opt = document.createElement("option");
-        opt.value = i + 1;
-        opt.textContent = name;
-        selector.appendChild(opt);
-      });
-      return;
+
+    const selector =
+        document.getElementById("incidentSelector");
+
+    if (!selector) {
+        return;
     }
-    incidents.forEach((inc) => {
-      const opt = document.createElement("option");
-      opt.value = inc.id ?? inc.incident_id ?? "";
-      opt.textContent = inc.title || inc.name || `Incident ${inc.id ?? inc.incident_id ?? ""}`;
-      selector.appendChild(opt);
-    });
-  } catch (error) {
-    console.error("Incident selector load failed", error);
-  }
+
+    try {
+        const response = await fetch(
+            `${window.API_URL}/incidents`
+        );
+
+        if (!response.ok) {
+            throw new Error(
+                `Incidents request failed: ${response.status}`
+            );
+        }
+
+        const payload = await response.json();
+
+        const data = payload?.data || {};
+
+        const incidents = Array.isArray(data.incidents)
+            ? data.incidents
+            : Array.isArray(data)
+                ? data
+                : [];
+
+        selector.innerHTML = `
+            <option value="">Select an incident</option>
+        `;
+
+        if (!incidents.length) {
+
+            const defaultServices = [
+                "Payment Service",
+                "User Service",
+                "Order Service",
+                "Notification Service",
+                "Inventory Service",
+                "API Gateway"
+            ];
+
+            defaultServices.forEach((name, index) => {
+
+                const option = document.createElement("option");
+
+                option.value = index + 1;
+                option.textContent = name;
+
+                selector.appendChild(option);
+            });
+
+            return;
+        }
+
+        incidents.forEach(incident => {
+
+            const option = document.createElement("option");
+
+            option.value =
+                incident.id ??
+                incident.incident_id ??
+                "";
+
+            option.textContent =
+                incident.title ||
+                incident.name ||
+                `Incident ${incident.id ?? incident.incident_id ?? ""}`;
+
+            selector.appendChild(option);
+        });
+
+    } catch (error) {
+        console.error(
+            "Incident selector load failed:",
+            error
+        );
+    }
 }
 
-document.addEventListener(
-  "DOMContentLoaded",
-  () => {
+
+// --------------------------------------------------
+// INITIALIZE DASHBOARD
+// --------------------------------------------------
+
+document.addEventListener("DOMContentLoaded", () => {
+
+    console.log("AI-RCA Dashboard API initialized.");
+
     loadDashboardSummary();
+
     loadAlerts();
+
     loadRCAPanel();
+
     loadIncidentSelector();
-  }
-);
+
+});

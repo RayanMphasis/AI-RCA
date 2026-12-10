@@ -1,14 +1,84 @@
 
 const ALERTS_API_URL = "http://127.0.0.1:8000/alerts/database";
 
-const STORAGE_KEY = "aiRcaNotifications";
-const SEEN_KEY = "aiRcaSeenAlertIds";
+const KNOWN_ALERTS_KEY = "aiRcaKnownAlertIds_v2";
+const NEW_NOTIFICATIONS_KEY = "aiRcaFreshNotifications_v2";
 
 let notificationInitialized = false;
-let knownAlertIds = new Set();
-let newNotifications = JSON.parse(
-    localStorage.getItem(STORAGE_KEY) || "[]"
+let notificationUpdateInProgress = false;
+
+let knownAlertIds = new Set(
+    JSON.parse(localStorage.getItem(KNOWN_ALERTS_KEY) || "[]")
 );
+
+let newNotifications = JSON.parse(
+    localStorage.getItem(NEW_NOTIFICATIONS_KEY) || "[]"
+);
+
+
+// --------------------------------------------------
+// NORMALIZE API RESPONSE
+// --------------------------------------------------
+
+function normalizeNotificationResponse(result) {
+    if (Array.isArray(result)) return result;
+
+    if (Array.isArray(result?.data)) return result.data;
+
+    if (Array.isArray(result?.data?.alerts)) {
+        return result.data.alerts;
+    }
+
+    if (Array.isArray(result?.alerts)) return result.alerts;
+
+    return [];
+}
+
+
+// --------------------------------------------------
+// NOTIFICATION HELPERS
+// --------------------------------------------------
+
+function escapeText(value) {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[char]);
+}
+
+function getAlertId(alert) {
+    return String(alert.id ?? alert.alert_id ?? "");
+}
+
+function isNewAlert(alert) {
+    return String(alert.status || "NEW").toUpperCase() === "NEW";
+}
+
+function isErrorAlert(alert) {
+    const severity = String(alert.severity || "").toUpperCase();
+
+    return ["ERROR", "CRITICAL", "HIGH"].includes(severity);
+}
+
+function saveNotificationState() {
+    localStorage.setItem(
+        KNOWN_ALERTS_KEY,
+        JSON.stringify([...knownAlertIds])
+    );
+
+    localStorage.setItem(
+        NEW_NOTIFICATIONS_KEY,
+        JSON.stringify(newNotifications)
+    );
+}
+
+
+// --------------------------------------------------
+// NOTIFICATION BELL
+// --------------------------------------------------
 
 function setupNotificationBell() {
     const bell = document.getElementById("notificationBell");
@@ -30,6 +100,7 @@ function setupNotificationBell() {
             top: "48px",
             right: "0",
             width: "350px",
+            maxWidth: "calc(100vw - 30px)",
             maxHeight: "400px",
             overflowY: "auto",
             background: "#fff",
@@ -44,16 +115,24 @@ function setupNotificationBell() {
         wrapper.appendChild(dropdown);
     }
 
-    bell.addEventListener("click", function (event) {
+    if (bell.dataset.notificationInitialized === "true") {
+        renderNotifications();
+        return;
+    }
+
+    bell.dataset.notificationInitialized = "true";
+
+    bell.addEventListener("click", event => {
         event.stopPropagation();
 
         const opening = dropdown.style.display === "none";
 
         dropdown.style.display = opening ? "block" : "none";
+
         bell.setAttribute("aria-expanded", String(opening));
     });
 
-    document.addEventListener("click", function (event) {
+    document.addEventListener("click", event => {
         if (!wrapper.contains(event.target)) {
             dropdown.style.display = "none";
             bell.setAttribute("aria-expanded", "false");
@@ -63,115 +142,146 @@ function setupNotificationBell() {
     renderNotifications();
 }
 
-function escapeText(value) {
-    return String(value ?? "").replace(/[&<>"']/g, char => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-    })[char]);
+
+// --------------------------------------------------
+// UPDATE BELL COUNT
+// --------------------------------------------------
+
+function updateNotificationBadge() {
+    const badge = document.getElementById("notificationCount");
+
+    if (!badge) return;
+
+    const count = newNotifications.length;
+
+    badge.textContent = count > 99 ? "99+" : String(count);
+    badge.dataset.count = String(count);
+
+    badge.style.display = count > 0 ? "flex" : "none";
 }
 
-function getAlertId(alert) {
-    return String(alert.id ?? alert.alert_id ?? "");
-}
 
-function isErrorAlert(alert) {
-    const severity = String(alert.severity || "").toUpperCase();
-
-    return ["ERROR", "CRITICAL", "HIGH"].includes(severity);
-}
-
-function saveNotifications() {
-    localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(newNotifications)
-    );
-}
+// --------------------------------------------------
+// FETCH ONLY NEWLY ARRIVED ALERTS
+// --------------------------------------------------
 
 async function updateNotifications() {
+    if (notificationUpdateInProgress) return;
+
+    notificationUpdateInProgress = true;
+
     try {
-        const response = await fetch(ALERTS_API_URL);
+        const response = await fetch(ALERTS_API_URL, {
+            method: "GET",
+            headers: {
+                Accept: "application/json"
+            },
+            cache: "no-store"
+        });
 
         if (!response.ok) {
-            throw new Error("Unable to fetch alerts");
+            throw new Error(
+                `Unable to fetch alerts: HTTP ${response.status}`
+            );
         }
 
         const result = await response.json();
+        const alerts = normalizeNotificationResponse(result);
 
-        const alerts = Array.isArray(result)
-            ? result
-            : result.data || result.alerts || [];
-
-        const errorAlerts = alerts.filter(isErrorAlert);
-
-        // First load: mark all existing alerts as already seen.
+        // FIRST LOAD:
+        // Remember all existing alerts but do not display them.
         if (!notificationInitialized) {
-            errorAlerts.forEach(alert => {
+            alerts.forEach(alert => {
                 const id = getAlertId(alert);
+
                 if (id) knownAlertIds.add(id);
             });
 
             notificationInitialized = true;
+
+            saveNotificationState();
             renderNotifications();
+
+            console.log(
+                "Existing alerts ignored. Waiting for new alerts."
+            );
+
             return;
         }
 
         let changed = false;
 
-        // Later checks: add only newly detected error alerts.
-        errorAlerts.forEach(alert => {
+        // LATER LOADS:
+        // Display only alerts that have appeared after initialization.
+        alerts.forEach(alert => {
             const id = getAlertId(alert);
 
             if (!id || knownAlertIds.has(id)) return;
 
+            // Remember the alert immediately to prevent duplicates.
             knownAlertIds.add(id);
+            changed = true;
+
+            if (!isNewAlert(alert) || !isErrorAlert(alert)) {
+                return;
+            }
 
             newNotifications.unshift({
                 id,
                 severity: alert.severity || "ERROR",
-                message: alert.message ||
-                         alert.log_message ||
-                         alert.description ||
-                         "New error detected",
-                time: alert.created_at ||
-                      alert.timestamp ||
-                      ""
+                message:
+                    alert.message ||
+                    alert.description ||
+                    "New error detected",
+                service: alert.service_name || "Application",
+                time: alert.created_at || alert.timestamp || ""
             });
-
-            changed = true;
         });
 
         if (changed) {
-            saveNotifications();
+            saveNotificationState();
             renderNotifications();
+
+            console.log(
+                "New notifications detected:",
+                newNotifications.length
+            );
         }
 
     } catch (error) {
         console.error("Notification update failed:", error);
+
+    } finally {
+        notificationUpdateInProgress = false;
     }
 }
 
+
+// --------------------------------------------------
+// RENDER NEW NOTIFICATIONS
+// --------------------------------------------------
+
 function renderNotifications() {
-    const count = document.getElementById("notificationCount");
     const dropdown = document.getElementById("notificationDropdown");
 
-    if (count) {
-        count.textContent = newNotifications.length > 99
-            ? "99+"
-            : newNotifications.length;
-
-        count.style.display = newNotifications.length ? "flex" : "none";
-    }
+    updateNotificationBadge();
 
     if (!dropdown) return;
 
+    const count = newNotifications.length;
+
     dropdown.innerHTML = `
-        <div style="display:flex;justify-content:space-between;
-                    align-items:center;margin-bottom:12px;">
+        <div style="
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+            margin-bottom:12px;
+        ">
             <strong>New Notifications</strong>
-            <span>${newNotifications.length} new</span>
+
+            <span style="font-size:13px;color:#64748b;">
+                ${count} new
+            </span>
         </div>
 
         <div id="notificationList"></div>
@@ -179,24 +289,42 @@ function renderNotifications() {
 
     const list = dropdown.querySelector("#notificationList");
 
-    if (!newNotifications.length) {
+    if (!count) {
         list.innerHTML = `
-            <p style="text-align:center;color:#777;padding:20px;">
-                No new error notifications
+            <p style="
+                text-align:center;
+                color:#777;
+                padding:20px;
+            ">
+                No new notifications. Waiting for new alerts.
             </p>
         `;
+
         return;
     }
 
-    list.innerHTML = newNotifications.map(item => `
-        <div style="padding:12px 5px;border-bottom:1px solid #eee;">
+    list.innerHTML = newNotifications.slice(0, 50).map(item => `
+        <div style="
+            padding:12px 5px;
+            border-bottom:1px solid #eee;
+        ">
             <strong style="color:#dc2626;">
                 ${escapeText(item.severity)}
             </strong>
 
-            <p style="margin:6px 0;font-size:13px;">
+            <p style="
+                margin:6px 0;
+                font-size:13px;
+                color:#334155;
+            ">
                 ${escapeText(item.message)}
             </p>
+
+            <small style="color:#64748b;">
+                ${escapeText(item.service)}
+            </small>
+
+            <br>
 
             <small style="color:#777;">
                 ${escapeText(item.time)}
@@ -205,9 +333,16 @@ function renderNotifications() {
     `).join("");
 }
 
+
+// --------------------------------------------------
+// INITIALIZE
+// --------------------------------------------------
+
 document.addEventListener("DOMContentLoaded", () => {
     setupNotificationBell();
+
     updateNotifications();
 
+    // Check for newly generated alerts every 10 seconds.
     setInterval(updateNotifications, 10000);
 });
