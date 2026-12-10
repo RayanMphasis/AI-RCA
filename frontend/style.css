@@ -296,26 +296,6 @@ a:focus-visible {
   }
 }
 
-.profile {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--card-bg);
-}
-
-.avatar {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border-radius: 50%;
-  color: #fff;
-  background: var(--primary);
-}
-
 .dashboard-toolbar {
   display: flex;
   align-items: center;
@@ -1330,8 +1310,7 @@ a:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .health-badge,
-  .profile {
+  .health-badge {
     width: 100%;
   }
 
