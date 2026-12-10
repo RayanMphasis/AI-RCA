@@ -1,4 +1,3 @@
-
 import json
 import pymysql
 import time
@@ -7,29 +6,29 @@ import logging
 import sys
 import re
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, date
 from pathlib import Path
 from dotenv import load_dotenv
 
 
-# --------------------------------------------------
-# PROJECT PATHS AND SETTINGS
-# --------------------------------------------------
+# ==================================================
+# CONFIGURATION
+# ==================================================
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 BACKEND_DIR = PROJECT_DIR / "backend"
-JSON_FILE = Path(__file__).resolve().parent / "parsed_logs.json"
 
-MAX_NTFY_ATTEMPTS = 3
-INGESTION_INTERVAL = 300  # 5 minutes
+JSON_FILE = Path(__file__).resolve().parent / "parsed_logs.json"
+CHECKPOINT_FILE = Path(__file__).resolve().parent / "load_logs_checkpoint.json"
+
+INGESTION_INTERVAL = 300
 INCIDENT_LINK_WINDOW_HOURS = 24
 
+MAX_NTFY_ATTEMPTS = 3
+MAX_NTFY_PER_CYCLE = 3
+NTFY_DELAY_SECONDS = 3
+
 sys.path.insert(0, str(BACKEND_DIR))
-
-
-# --------------------------------------------------
-# LOGGING
-# --------------------------------------------------
 
 logging.basicConfig(
     level=logging.INFO,
@@ -39,9 +38,9 @@ logging.basicConfig(
 logger = logging.getLogger("AI-RCA-LogLoader")
 
 
-# --------------------------------------------------
-# LOAD ENVIRONMENT VARIABLES
-# --------------------------------------------------
+# ==================================================
+# ENVIRONMENT
+# ==================================================
 
 load_dotenv(BACKEND_DIR / ".env")
 
@@ -55,13 +54,13 @@ MYSQL_DATABASE = os.getenv("MYSQL_DATABASE", "ai_rca_v2")
 
 if not MYSQL_USER or MYSQL_PASSWORD is None:
     raise RuntimeError(
-        "MySQL credentials are missing. Check backend/.env"
+        "MySQL credentials missing in backend/.env"
     )
 
 
-# --------------------------------------------------
-# DATABASE CONNECTION
-# --------------------------------------------------
+# ==================================================
+# DATABASE
+# ==================================================
 
 connection = pymysql.connect(
     host=MYSQL_HOST,
@@ -76,9 +75,9 @@ connection = pymysql.connect(
 cursor = connection.cursor()
 
 
-# --------------------------------------------------
-# SERVICE EXTRACTION
-# --------------------------------------------------
+# ==================================================
+# SERVICES AND SEVERITIES
+# ==================================================
 
 KNOWN_SERVICES = [
     "Notification Service",
@@ -88,6 +87,14 @@ KNOWN_SERVICES = [
     "Login Service",
     "Kafka Consumer"
 ]
+
+VALID_SEVERITIES = {
+    "INFO",
+    "WARNING",
+    "ERROR",
+    "CRITICAL",
+    "DEBUG"
+}
 
 
 def normalize_service_name(service):
@@ -100,187 +107,260 @@ def normalize_service_name(service):
 
 
 def extract_service_name(log, message):
-    """
-    Prefer structured service metadata.
-    Otherwise extract a known service prefix.
-    """
 
+    # 1. Prefer the original source file. This prevents a generic
+    #    service_name such as "AI-RCA" from overriding the real source.
+    log_data = log.get("log", {})
+
+    if isinstance(log_data, dict):
+        file_data = log_data.get("file", {})
+
+        if isinstance(file_data, dict):
+            source_path = (
+                str(file_data.get("path", ""))
+                .replace("\\", "/")
+                .lower()
+            )
+
+            if (
+                "/backend/" in source_path
+                and source_path.endswith("application.log")
+            ):
+                return "FastAPI Backend"
+
+    # 2. Use an explicit service name only when it is meaningful.
     service = log.get("service_name")
 
-    if not service:
-        service_data = log.get("service", {})
-
-        if isinstance(service_data, dict):
-            service = service_data.get("name")
-        elif isinstance(service_data, str):
-            service = service_data
+    invalid_service_names = {
+        "ai-rca",
+        "unknown",
+        "unclassified service",
+        "unclassified-service",
+        "none",
+        "null"
+    }
 
     if service and str(service).strip():
-        return str(service).strip()
+        service_text = str(service).strip()
+        if service_text.lower() not in invalid_service_names:
+            return service_text
 
-    cleaned_message = re.sub(
-        r"^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+"
-        r"(INFO|WARNING|ERROR|CRITICAL)\s+",
-        "",
-        message,
-        flags=re.IGNORECASE
-    )
+    # 3. Check nested service metadata.
+    service_data = log.get("service", {})
 
-    internal_patterns = [
-        "RCA started",
-        "Hugging Face RCA",
-        "HTTP Request:",
-        "Log Loader",
-        "AI-RCA",
-        "POST /reports/generate/",
-        "POST /incidents/",
-        "GET /reports",
-        "GET /alerts"
+    if isinstance(service_data, dict):
+        service = service_data.get("name")
+    elif isinstance(service_data, str):
+        service = service_data
+    else:
+        service = None
+
+    if service and str(service).strip():
+        service_text = str(service).strip()
+        if service_text.lower() not in invalid_service_names:
+            return service_text
+
+    # 4. Identify known services from the message prefix.
+    message_text = str(message or "").strip()
+
+    for name in KNOWN_SERVICES:
+        if message_text.lower().startswith(name.lower()):
+            return name
+
+    # 5. Identify messages generated by this FastAPI backend.
+    backend_patterns = [
+        "uvicorn",
+        "fastapi",
+        "http request:",
+        "logs api called",
+        "starting log analysis",
+        "log summary generated",
+        "anomaly detection completed",
+        "log analysis completed",
+        "root cause identified",
+        "hugging face rca",
+        "rca started",
+        "post /reports/generate/",
+        "post /incidents/",
+        "get /reports",
+        "get /alerts"
     ]
 
-    if any(
-        pattern.lower() in cleaned_message.lower()
-        for pattern in internal_patterns
-    ):
-        return "AI-RCA"
+    if any(item in message_text.lower() for item in backend_patterns):
+        return "FastAPI Backend"
 
-    for service_name in KNOWN_SERVICES:
-        if cleaned_message.lower().startswith(
-            service_name.lower()
-        ):
-            return service_name
-
-    return "unknown"
-
-
-# --------------------------------------------------
-# SEVERITY EXTRACTION
-# --------------------------------------------------
-
-VALID_SEVERITIES = {
-    "INFO",
-    "WARNING",
-    "ERROR",
-    "CRITICAL",
-    "DEBUG"
-}
+    return "Unclassified Service"
 
 
 def extract_severity(log, message):
-    """
-    Trust the parsed Logstash level first.
-    Fall back to the severity prefix in the message.
-    """
 
-    level = log.get("level")
+    level = str(
+        log.get("level") or ""
+    ).strip().upper()
 
-    if level:
-        normalized_level = str(level).strip().upper()
+    if level == "WARN":
+        return "WARNING"
 
-        if normalized_level in VALID_SEVERITIES:
-            return normalized_level
+    if level in VALID_SEVERITIES:
+        return level
 
     match = re.search(
-        r"\b(CRITICAL|ERROR|WARNING|INFO|DEBUG)\b",
+        r"\b(CRITICAL|ERROR|WARNING|WARN|INFO|DEBUG)\b",
         message,
-        flags=re.IGNORECASE
+        re.IGNORECASE
     )
 
     if match:
-        return match.group(1).upper()
+
+        severity = match.group(1).upper()
+
+        if severity == "WARN":
+            return "WARNING"
+
+        return severity
 
     return "INFO"
 
 
-# --------------------------------------------------
-# TIMESTAMP EXTRACTION
-# --------------------------------------------------
+# ==================================================
+# TRACEBACK FRAGMENT FILTER
+# ==================================================
+
+TRACEBACK_PATTERNS = [
+    r'^Traceback \(most recent call last\):$',
+    r'^File\s+["\'].*["\'],\s+line\s+\d+',
+    r'^During handling of the above exception',
+    r'^The above exception was the direct cause',
+    r'^[\^~]+$',
+    r'^\.\.\.<\d+ lines>\.\.\.$',
+    r'^pretrained_model_name_or_path,?$',
+    r'^subfolder=subfolder,?$',
+    r'^return fn\(\*args,\s*\*\*kwargs\)',
+    r'^return next\(',
+    r'^metadata = get_hf_file_metadata\(',
+    r'^response = http_backoff\(',
+    r'^retry_on_errors=retry_on_errors,?$',
+    r'^method="HEAD",',
+    r'^stream = stream\.start_tls\(',
+    r'^sock = ssl_context\.wrap_socket\(',
+    r'^path_or_repo_id,?$',
+    r'^destination$',
+    r'^tree_cache_folder=',
+    r'^url=url,?$',
+    r'^\*\*no_retry_kwargs,?$',
+    r'^request,?$',
+    r'^return\s+\w+\(',
+    r'^File\s+["\'].*site-packages',
+    r'^File\s+["\'].*Python\d+',
+]
+
+
+def is_unwanted_traceback(log, message):
+    """
+    Reject isolated Python traceback fragments.
+
+    Complete multiline exceptions are preserved.
+    """
+
+    message = str(message or "").strip()
+
+    if not message:
+        return True
+
+    # Preserve complete multiline exception events.
+    if "\n" in message:
+        return False
+
+    for pattern in TRACEBACK_PATTERNS:
+
+        if re.search(
+            pattern,
+            message,
+            re.IGNORECASE
+        ):
+            return True
+
+    return False
+
+
+# ==================================================
+# TIMESTAMP
+# ==================================================
 
 def extract_timestamp(log):
-    """
-    Use original event_time first.
-    Use Logstash @timestamp as fallback.
-    """
 
-    timestamp_value = (
+    value = (
         log.get("event_time")
         or log.get("@timestamp")
     )
 
-    if not timestamp_value:
-        return datetime.now(timezone.utc).replace(
-            tzinfo=None
+    if not value:
+
+        logger.warning(
+            "Missing event timestamp."
+        )
+
+        return datetime.now().replace(
+            microsecond=0
         )
 
     try:
-        timestamp_text = str(timestamp_value).strip()
-        timestamp_text = timestamp_text.replace(
-            "Z",
-            "+00:00"
+
+        parsed = datetime.fromisoformat(
+            str(value)
+            .strip()
+            .replace("Z", "+00:00")
         )
 
-        parsed_timestamp = datetime.fromisoformat(
-            timestamp_text
+        if parsed.tzinfo is None:
+            return parsed
+
+        return (
+            parsed.astimezone()
+            .replace(tzinfo=None)
         )
-
-        if parsed_timestamp.tzinfo:
-            parsed_timestamp = parsed_timestamp.astimezone(
-                timezone.utc
-            ).replace(tzinfo=None)
-
-        return parsed_timestamp
 
     except (ValueError, TypeError):
-        logger.warning(
-            "Invalid log timestamp '%s'. Using current UTC time.",
-            timestamp_value
+
+        logger.exception(
+            "Invalid event timestamp: %s",
+            value
         )
 
-        return datetime.now(timezone.utc).replace(
-            tzinfo=None
+        return datetime.now().replace(
+            microsecond=0
         )
 
-
-# --------------------------------------------------
-# METRIC EXTRACTION
-# --------------------------------------------------
 
 def extract_number(value):
+
     if value is None:
         return None
 
     try:
         return float(value)
+
     except (ValueError, TypeError):
         return None
 
 
-# --------------------------------------------------
-# AUTOMATIC INCIDENT LINKING
-# --------------------------------------------------
+# ==================================================
+# INCIDENT LINKING
+# ==================================================
 
 def find_matching_active_incident(
     service_name,
     event_timestamp
 ):
-    """
-    Find the latest active incident for the same service.
 
-    A log is linked only when:
-    - The service matches.
-    - The incident was created before the log.
-    - The log is within 24 hours of incident creation.
-    - The incident is not closed or resolved.
-    """
-
-    normalized_service = normalize_service_name(
+    normalized = normalize_service_name(
         service_name
     )
 
-    if not normalized_service:
-        return None
-
-    if normalized_service == "unknown":
+    if not normalized or normalized in {
+        "unknown",
+        "unclassified-service"
+    }:
         return None
 
     cursor.execute(
@@ -292,27 +372,17 @@ def find_matching_active_incident(
             ' ',
             '-'
         ) = %s
-
         AND created_at <= %s
-
         AND created_at >= DATE_SUB(
-            %s,
-            INTERVAL %s HOUR
+            %s, INTERVAL %s HOUR
         )
-
-        AND UPPER(
-            COALESCE(status, 'OPEN')
-        ) NOT IN (
-            'CLOSED',
-            'RESOLVED',
-            'CANCELLED'
-        )
-
+        AND UPPER(COALESCE(status, 'OPEN'))
+        NOT IN ('CLOSED', 'RESOLVED', 'CANCELLED')
         ORDER BY created_at DESC, id DESC
         LIMIT 1
         """,
         (
-            normalized_service,
+            normalized,
             event_timestamp,
             event_timestamp,
             INCIDENT_LINK_WINDOW_HOURS
@@ -321,27 +391,83 @@ def find_matching_active_incident(
 
     result = cursor.fetchone()
 
-    if result:
-        incident_id = result[0]
+    return result[0] if result else None
 
-        logger.info(
-            "Matching active incident found: %s | Service: %s",
-            incident_id,
-            service_name
+
+# ==================================================
+# NTFY NOTIFICATIONS
+# ==================================================
+
+def send_alert_notification(
+    alert_id,
+    log_id,
+    service,
+    severity,
+    incident_id,
+    message
+):
+
+    sent = send_ntfy_notification(
+        title=f"AI-RCA {severity} Alert",
+        message=(
+            "A new application alert has been detected.\n"
+            f"Service: {service}\n"
+            f"Severity: {severity}\n"
+            f"Alert ID: {alert_id}\n"
+            f"Log ID: {log_id}\n"
+            f"Incident ID: {incident_id or 'Not linked'}\n"
+            f"Message: {message}\n"
+            "Please check the AI-RCA dashboard."
+        ),
+        priority="high"
+    )
+
+    if sent:
+
+        cursor.execute(
+            """
+            UPDATE alerts
+            SET ntfy_status = 'SENT',
+                ntfy_error = NULL
+            WHERE id = %s
+            """,
+            (alert_id,)
         )
 
-        return incident_id
+        logger.info(
+            "NTFY notification sent | Alert ID: %s",
+            alert_id
+        )
 
-    return None
+    else:
 
+        cursor.execute(
+            """
+            UPDATE alerts
+            SET ntfy_status = 'FAILED',
+                ntfy_error = %s
+            WHERE id = %s
+            """,
+            (
+                "NTFY notification failed.",
+                alert_id
+            )
+        )
 
-# --------------------------------------------------
-# RETRY FAILED NTFY NOTIFICATIONS
-# --------------------------------------------------
+        logger.warning(
+            "NTFY notification failed | Alert ID: %s",
+            alert_id
+        )
+
+    connection.commit()
+
+    return sent
+
 
 def retry_failed_notifications():
 
     try:
+
         cursor.execute(
             """
             SELECT
@@ -351,17 +477,24 @@ def retry_failed_notifications():
                 COALESCE(ntfy_attempts, 0)
             FROM alerts
             WHERE ntfy_status = 'FAILED'
-              AND COALESCE(ntfy_attempts, 0) < %s
+            AND COALESCE(ntfy_attempts, 0) < %s
+            ORDER BY id ASC
+            LIMIT %s
             """,
-            (MAX_NTFY_ATTEMPTS,)
+            (
+                MAX_NTFY_ATTEMPTS,
+                MAX_NTFY_PER_CYCLE
+            )
         )
 
-        failed_alerts = cursor.fetchall()
+        alerts = cursor.fetchall()
 
-        for alert in failed_alerts:
-
-            alert_id, service_name, severity, attempts = alert
-            new_attempt = attempts + 1
+        for (
+            alert_id,
+            service,
+            severity,
+            attempts
+        ) in alerts:
 
             cursor.execute(
                 """
@@ -369,23 +502,23 @@ def retry_failed_notifications():
                 SET ntfy_attempts = %s
                 WHERE id = %s
                 """,
-                (new_attempt, alert_id)
+                (
+                    attempts + 1,
+                    alert_id
+                )
             )
 
             connection.commit()
 
-            logger.info(
-                "Retrying notification for alert ID %s. Attempt %s",
-                alert_id,
-                new_attempt
+            time.sleep(
+                NTFY_DELAY_SECONDS
             )
 
             sent = send_ntfy_notification(
                 title=f"AI-RCA {severity} Alert - Retry",
                 message=(
-                    "Retry notification from AI-RCA.\n"
                     f"Alert ID: {alert_id}\n"
-                    f"Service: {service_name}\n"
+                    f"Service: {service}\n"
                     f"Severity: {severity}\n"
                     "Please check the AI-RCA dashboard."
                 ),
@@ -393,6 +526,7 @@ def retry_failed_notifications():
             )
 
             if sent:
+
                 cursor.execute(
                     """
                     UPDATE alerts
@@ -403,12 +537,8 @@ def retry_failed_notifications():
                     (alert_id,)
                 )
 
-                logger.info(
-                    "Retry successful for alert ID %s",
-                    alert_id
-                )
-
             else:
+
                 cursor.execute(
                     """
                     UPDATE alerts
@@ -416,97 +546,274 @@ def retry_failed_notifications():
                         ntfy_error = %s
                     WHERE id = %s
                     """,
-                    ("ntfy retry attempt failed.", alert_id)
-                )
-
-                logger.warning(
-                    "Retry attempt %s failed for alert ID %s",
-                    new_attempt,
-                    alert_id
+                    (
+                        "NTFY retry failed.",
+                        alert_id
+                    )
                 )
 
             connection.commit()
 
     except Exception:
+
         connection.rollback()
-        logger.exception("Failed to process ntfy retries")
+
+        logger.exception(
+            "NTFY retry processing failed"
+        )
 
 
-# --------------------------------------------------
+# ==================================================
+# CREATE ALERT
+# ==================================================
+
+def create_alert(
+    log_id,
+    service,
+    severity,
+    message,
+    incident_id,
+    send_notification=True
+):
+
+    cursor.execute(
+        """
+        INSERT INTO alerts
+        (
+            log_id,
+            service_name,
+            severity,
+            message,
+            status,
+            email_status,
+            teams_status,
+            ntfy_status,
+            ntfy_attempts,
+            created_at
+        )
+        VALUES (
+            %s, %s, %s, %s, %s,
+            %s, %s, %s, %s, NOW()
+        )
+        """,
+        (
+            log_id,
+            service,
+            severity,
+            message,
+            "NEW",
+            "PENDING",
+            "PENDING",
+            "PENDING",
+            0
+        )
+    )
+
+    alert_id = cursor.lastrowid
+
+    connection.commit()
+
+    logger.info(
+        "Alert created | Alert ID: %s",
+        alert_id
+    )
+
+    if not send_notification:
+
+        logger.info(
+            "Historical alert imported without NTFY | Alert ID: %s",
+            alert_id
+        )
+
+        return alert_id
+
+    cursor.execute(
+        """
+        UPDATE alerts
+        SET ntfy_attempts = 1
+        WHERE id = %s
+        """,
+        (alert_id,)
+    )
+
+    connection.commit()
+
+    send_alert_notification(
+        alert_id,
+        log_id,
+        service,
+        severity,
+        incident_id,
+        message
+    )
+
+    return alert_id
+
+
+def clean_log_message(log, message):
+    """
+    Return one useful, readable message instead of a Python traceback.
+
+    When a multiline event contains a normal first-line summary, preserve
+    that summary. If the event contains only traceback content, use its
+    final exception line. Known Qwen configuration failures receive a
+    concise explanation.
+    """
+
+    text = str(message or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+
+    if not text:
+        return ""
+
+    # Remove the timestamp and severity prefix if the loader had to use
+    # the original Logstash "message" field instead of "log_message".
+    text = re.sub(
+        r"^\d{4}-\d{2}-\d{2}[ ,]\d{2}:\d{2}:\d{2}(?:,\d{3})?"
+        r"\s+(?:-\s*)?(?:TRACE|DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL)"
+        r"\s*(?:-\s*)?",
+        "",
+        text,
+        flags=re.IGNORECASE
+    ).strip()
+
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+
+    if not lines:
+        return ""
+
+    # Prefer the first human-written summary when a traceback follows it.
+    first_line = lines[0]
+    first_is_traceback = (
+        first_line.startswith("Traceback (most recent call last):")
+        or first_line.startswith("During handling of the above exception")
+        or first_line.startswith("The above exception was the direct cause")
+        or re.match(r'^File\s+["\']', first_line) is not None
+    )
+
+    if len(lines) > 1 and not first_is_traceback:
+        text = first_line
+    elif first_is_traceback:
+        exception_line = next(
+            (
+                line for line in reversed(lines)
+                if re.match(
+                    r"^[A-Za-z_][\w.]*"
+                    r"(?:Error|Exception):",
+                    line
+                )
+            ),
+            None
+        )
+        text = exception_line or first_line
+    else:
+        text = first_line
+
+    lower_text = text.lower()
+
+    # Convert the specific model-loading failure observed in application.log
+    # into a short explanation suitable for the Logs page.
+    if (
+        "can't load the configuration of" in lower_text
+        and "qwen/qwen2.5-1.5b-instruct" in lower_text
+    ):
+        return (
+            "AI model configuration could not be loaded for Qwen. "
+            "The system used the fallback RCA playbook."
+        )
+
+    if "recursionerror: maximum recursion depth exceeded" in lower_text:
+        return (
+            "Model generation encountered a recursion-depth error. "
+            "The system used the fallback RCA playbook."
+        )
+
+    return text
+
+
+# ==================================================
 # PROCESS ONE LOG
-# --------------------------------------------------
+# ==================================================
 
-def process_log(log):
+def process_log(
+    log,
+    send_notification=True
+):
 
     event = log.get("event") or {}
 
+    if not isinstance(event, dict):
+        event = {}
+
+    # Prefer the parsed log_message. Use the full message field next;
+    # event.original is only a last resort because it may be a raw
+    # traceback fragment from an unparsed Logstash event.
     message = (
         log.get("log_message")
-        or event.get("original")
         or log.get("message")
+        or event.get("original")
         or ""
     )
 
-    message = str(message).strip()
+    message = clean_log_message(log, message)
 
     if not message:
         return False
 
-    service_name = extract_service_name(log, message)
-    severity = extract_severity(log, message)
-    event_timestamp = extract_timestamp(log)
+    # Skip unwanted standalone traceback fragments.
+    if is_unwanted_traceback(log, message):
 
-    status_code = log.get("status_code")
-    latency = extract_number(log.get("latency_ms"))
-    cpu_usage = extract_number(log.get("cpu_usage"))
-    memory_usage = extract_number(log.get("memory_usage"))
+        logger.debug(
+            "Skipping traceback fragment: %s",
+            message[:100]
+        )
 
-    if status_code is not None:
-        try:
-            status_code = int(status_code)
-        except (ValueError, TypeError):
-            status_code = None
+        return False
 
-    # ----------------------------------------------
-    # CHECK DUPLICATE LOGS
-    # ----------------------------------------------
+    service = extract_service_name(
+        log,
+        message
+    )
+
+    severity = extract_severity(
+        log,
+        message
+    )
+
+    event_timestamp = extract_timestamp(
+        log
+    )
+
+    logger.info(
+        "TIMESTAMP DEBUG | Raw event_time: %s | "
+        "Parsed timestamp: %s | Service: %s",
+        log.get("event_time"),
+        event_timestamp,
+        service
+    )
 
     cursor.execute(
         """
         SELECT id
         FROM logs
         WHERE message = %s
-          AND service_name = %s
-          AND timestamp = %s
+        AND service_name = %s
+        AND timestamp = %s
         LIMIT 1
         """,
         (
             message,
-            service_name,
+            service,
             event_timestamp
         )
     )
 
     if cursor.fetchone():
-        logger.debug(
-            "Duplicate log skipped: %s",
-            message[:100]
-        )
-
         return False
 
-    # ----------------------------------------------
-    # FIND MATCHING ACTIVE INCIDENT
-    # ----------------------------------------------
-
     incident_id = find_matching_active_incident(
-        service_name,
+        service,
         event_timestamp
     )
-
-    # ----------------------------------------------
-    # INSERT LOG INTO MYSQL
-    # ----------------------------------------------
 
     cursor.execute(
         """
@@ -522,17 +829,26 @@ def process_log(log):
             memory_usage,
             message
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (
+            %s, %s, %s, %s, %s,
+            %s, %s, %s, %s
+        )
         """,
         (
             incident_id,
             event_timestamp,
-            service_name,
+            service,
             severity,
-            status_code,
-            latency,
-            cpu_usage,
-            memory_usage,
+            log.get("status_code"),
+            extract_number(
+                log.get("latency_ms")
+            ),
+            extract_number(
+                log.get("cpu_usage")
+            ),
+            extract_number(
+                log.get("memory_usage")
+            ),
             message
         )
     )
@@ -542,245 +858,317 @@ def process_log(log):
     connection.commit()
 
     logger.info(
-        "Inserted log ID %s | Service: %s | Severity: %s | Incident: %s",
+        "Inserted log ID %s | Timestamp: %s | "
+        "Service: %s | Severity: %s",
         log_id,
-        service_name,
-        severity,
-        incident_id if incident_id else "Not linked"
+        event_timestamp,
+        service,
+        severity
     )
 
-    # ----------------------------------------------
-    # AUTOMATIC ALERT CREATION
-    # ----------------------------------------------
+    if severity in ("ERROR", "CRITICAL"):
 
-    if severity not in ("ERROR", "CRITICAL"):
-        return True
-
-    try:
-        cursor.execute(
-            """
-            INSERT INTO alerts
-            (
-                log_id,
-                service_name,
-                severity,
-                message,
-                status,
-                email_status,
-                teams_status,
-                ntfy_status,
-                ntfy_attempts,
-                created_at
-            )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
-            """,
-            (
-                log_id,
-                service_name,
-                severity,
-                message,
-                "NEW",
-                "PENDING",
-                "PENDING",
-                "PENDING",
-                0
-            )
-        )
-
-        alert_id = cursor.lastrowid
-        connection.commit()
-
-        logger.info(
-            "Alert created | Alert ID: %s",
-            alert_id
-        )
-
-        # ------------------------------------------
-        # SEND FIRST NTFY NOTIFICATION
-        # ------------------------------------------
-
-        cursor.execute(
-            """
-            UPDATE alerts
-            SET ntfy_attempts = 1
-            WHERE id = %s
-            """,
-            (alert_id,)
-        )
-
-        connection.commit()
-
-        sent = send_ntfy_notification(
-            title=f"AI-RCA {severity} Alert",
-            message=(
-                "A new application alert has been detected.\n"
-                f"Service: {service_name}\n"
-                f"Severity: {severity}\n"
-                f"Alert ID: {alert_id}\n"
-                f"Log ID: {log_id}\n"
-                f"Incident ID: {incident_id or 'Not linked'}\n"
-                f"Message: {message}\n"
-                "Please check the AI-RCA dashboard."
-            ),
-            priority="high"
-        )
-
-        if sent:
-            cursor.execute(
-                """
-                UPDATE alerts
-                SET ntfy_status = 'SENT',
-                    ntfy_error = NULL
-                WHERE id = %s
-                """,
-                (alert_id,)
-            )
-
-            connection.commit()
-
-            logger.info(
-                "NTFY notification sent | Alert ID: %s",
-                alert_id
-            )
-
-        else:
-            cursor.execute(
-                """
-                UPDATE alerts
-                SET ntfy_status = 'FAILED',
-                    ntfy_error = %s
-                WHERE id = %s
-                """,
-                ("Initial ntfy notification failed.", alert_id)
-            )
-
-            connection.commit()
-
-            logger.error(
-                "NTFY notification failed | Alert ID: %s",
-                alert_id
-            )
-
-    except Exception:
-        connection.rollback()
-
-        logger.exception(
-            "Alert processing failed for log ID %s",
-            log_id
+        create_alert(
+            log_id,
+            service,
+            severity,
+            message,
+            incident_id,
+            send_notification
         )
 
     return True
 
 
-# --------------------------------------------------
-# READ AND PROCESS JSON LINES
-# --------------------------------------------------
+# ==================================================
+# READ JSON RECORDS SAFELY
+# ==================================================
+
+def read_json_records():
+
+    if not JSON_FILE.exists():
+
+        logger.error(
+            "JSON file not found: %s",
+            JSON_FILE
+        )
+
+        return []
+
+    text = JSON_FILE.read_text(
+        encoding="utf-8"
+    )
+
+    decoder = json.JSONDecoder()
+
+    records = []
+    position = 0
+
+    while position < len(text):
+
+        while (
+            position < len(text)
+            and text[position].isspace()
+        ):
+            position += 1
+
+        if position >= len(text):
+            break
+
+        try:
+
+            record, end_position = decoder.raw_decode(
+                text,
+                position
+            )
+
+            if isinstance(record, dict):
+                records.append(record)
+
+            position = end_position
+
+        except json.JSONDecodeError:
+
+            logger.warning(
+                "Incomplete or invalid JSON near character %s.",
+                position
+            )
+
+            break
+
+    return records
+
+
+# ==================================================
+# CHECKPOINT
+# ==================================================
+
+def load_checkpoint():
+
+    if not CHECKPOINT_FILE.exists():
+        return None
+
+    try:
+
+        return json.loads(
+            CHECKPOINT_FILE.read_text(
+                encoding="utf-8"
+            )
+        )
+
+    except (json.JSONDecodeError, OSError):
+
+        logger.exception(
+            "Could not read checkpoint."
+        )
+
+        return None
+
+
+def save_checkpoint(
+    record_count,
+    file_size
+):
+
+    state = {
+        "processed_records": record_count,
+        "file_size": file_size,
+        "updated_at": datetime.now().isoformat()
+    }
+
+    temporary_file = CHECKPOINT_FILE.with_suffix(".tmp")
+
+    temporary_file.write_text(
+        json.dumps(state, indent=4),
+        encoding="utf-8"
+    )
+
+    temporary_file.replace(
+        CHECKPOINT_FILE
+    )
+
+
+# ==================================================
+# INGESTION
+# ==================================================
 
 def ingest_logs():
 
     if not JSON_FILE.exists():
+
         logger.error(
-            "Parsed logs file not found: %s",
-            JSON_FILE
+            "Parsed logs file not found."
         )
+
         return
 
-    inserted_count = 0
-    skipped_count = 0
-    failed_count = 0
+    records = read_json_records()
 
-    with open(
-        JSON_FILE,
-        "r",
-        encoding="utf-8"
-    ) as file:
+    file_size = JSON_FILE.stat().st_size
+    checkpoint = load_checkpoint()
 
-        for line_number, line in enumerate(
-            file,
-            start=1
+    if checkpoint is None:
+
+        start_index = 0
+        initial_import = True
+
+        logger.info(
+            "First run detected. Importing today's records only."
+        )
+
+    else:
+
+        start_index = int(
+            checkpoint.get("processed_records", 0)
+        )
+
+        previous_size = int(
+            checkpoint.get("file_size", 0)
+        )
+
+        initial_import = False
+
+        if (
+            start_index > len(records)
+            or file_size < previous_size
         ):
 
-            if not line.strip():
-                continue
+            logger.warning(
+                "JSON file was reset or replaced. "
+                "Rebuilding checkpoint."
+            )
 
-            try:
-                log = json.loads(line)
+            start_index = 0
+            initial_import = True
 
-                if not isinstance(log, dict):
-                    logger.warning(
-                        "Skipping non-object JSON at line %s",
-                        line_number
-                    )
-                    skipped_count += 1
-                    continue
+    inserted = 0
+    skipped = 0
+    failed = 0
 
-                inserted = process_log(log)
-
-                if inserted:
-                    inserted_count += 1
-                else:
-                    skipped_count += 1
-
-            except json.JSONDecodeError as error:
-                logger.error(
-                    "Invalid JSON at line %s: %s",
-                    line_number,
-                    error
-                )
-                failed_count += 1
-
-            except Exception:
-                connection.rollback()
-
-                logger.exception(
-                    "Failed processing JSON line %s",
-                    line_number
-                )
-
-                failed_count += 1
+    today = date.today()
 
     logger.info(
-        "Ingestion cycle completed | Inserted: %s | Skipped: %s | Failed: %s",
-        inserted_count,
-        skipped_count,
-        failed_count
+        "JSON records: %s | Starting at record: %s | Today: %s",
+        len(records),
+        start_index,
+        today
+    )
+
+    for index in range(start_index, len(records)):
+
+        log = records[index]
+
+        try:
+
+            if initial_import:
+
+                event_timestamp = extract_timestamp(log)
+
+                if event_timestamp.date() < today:
+
+                    skipped += 1
+
+                    save_checkpoint(
+                        index + 1,
+                        file_size
+                    )
+
+                    continue
+
+                should_notify = False
+
+            else:
+
+                should_notify = True
+
+            if process_log(
+                log,
+                send_notification=should_notify
+            ):
+
+                inserted += 1
+
+            else:
+
+                skipped += 1
+
+            save_checkpoint(
+                index + 1,
+                file_size
+            )
+
+        except Exception:
+
+            connection.rollback()
+            failed += 1
+
+            logger.exception(
+                "Failed processing record index %s",
+                index
+            )
+
+            # Retry failed record during the next cycle.
+            break
+
+    logger.info(
+        "Ingestion completed | Inserted: %s | "
+        "Skipped: %s | Failed: %s",
+        inserted,
+        skipped,
+        failed
     )
 
 
-# --------------------------------------------------
-# MAIN LOOP - EVERY FIVE MINUTES
-# --------------------------------------------------
+# ==================================================
+# MAIN
+# ==================================================
 
 def main():
 
-    print("AI-RCA Log Loader Started...")
-    print("Monitoring:", JSON_FILE)
-    print("Checking for new logs every 5 minutes...")
+    print("=" * 55)
+    print("AI-RCA LOG LOADER STARTED")
+    print("=" * 55)
+
+    print("JSON file:", JSON_FILE)
+    print("Checkpoint:", CHECKPOINT_FILE)
+    print("Interval:", INGESTION_INTERVAL, "seconds")
+
+    print("=" * 55)
 
     try:
+
         while True:
 
             try:
-                logger.info("Starting log ingestion cycle")
+
+                logger.info(
+                    "Starting ingestion cycle"
+                )
 
                 ingest_logs()
+
                 retry_failed_notifications()
 
             except Exception:
+
                 connection.rollback()
 
                 logger.exception(
-                    "Log loader cycle failed"
+                    "Ingestion cycle failed"
                 )
 
-            print("Next ingestion check in 5 minutes...")
+            print("Next check in 5 minutes...")
 
-            time.sleep(INGESTION_INTERVAL)
+            time.sleep(
+                INGESTION_INTERVAL
+            )
 
     except KeyboardInterrupt:
+
         print("\nLog Loader Stopped.")
 
     finally:
+
         cursor.close()
         connection.close()
 

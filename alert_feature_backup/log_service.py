@@ -34,7 +34,7 @@ def get_logs(limit=None):
         )
 
         if limit is not None:
-            query = query.limit(max(1, min(int(limit), 10000)))
+            query = query.limit(max(1, min(int(limit), 30000)))
 
         logs = db.scalars(query).all()
 

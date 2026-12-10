@@ -344,5 +344,5 @@ document.addEventListener("DOMContentLoaded", () => {
     updateNotifications();
 
     // Check for newly generated alerts every 10 seconds.
-    setInterval(updateNotifications, 10000);
+    setInterval(updateNotifications, 30000);
 });

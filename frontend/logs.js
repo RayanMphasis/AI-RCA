@@ -2,7 +2,7 @@
 globalThis.window = globalThis.window || {};
 window.API_URL = window.API_URL || "http://127.0.0.1:8000";
 
-const MAX_LOG_ROWS = 10000;
+const MAX_LOG_ROWS = 30000;
 let allLogs = [];
 
 function unwrapLogs(payload) {
