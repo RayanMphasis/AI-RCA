@@ -480,30 +480,238 @@ function renderRCA(reports) {
         list.textContent = "No RCA findings available.";
     }
 
+    // Once the user has picked an incident, its RCA stays on screen; background
+    // refreshes must not replace it with the latest report.
+    if (window.dashboardSelectedIncidentId != null) return;
+
     const latest = reports[0];
 
     if (latest) {
-        document.getElementById("dashboardRootCause").textContent =
-            latest.root_cause || "Not available";
+        renderRCAReport(latest);
+    }
+}
 
-        const recEl = document.getElementById("dashboardRecommendation");
-        if (latest.recommendation && typeof window.renderRecommendation === "function") {
-            window.renderRecommendation(recEl, latest.recommendation);
-        } else {
-            recEl.textContent = latest.recommendation || "No recommendation available";
+function renderRCAReport(report) {
+    document.getElementById("dashboardRootCause").textContent =
+        report.root_cause || "Not available";
+
+    const recEl = document.getElementById("dashboardRecommendation");
+    if (report.recommendation && typeof window.renderRecommendation === "function") {
+        window.renderRecommendation(recEl, report.recommendation);
+    } else {
+        recEl.textContent = report.recommendation || "No recommendation available";
+    }
+
+    const confidence =
+        Number(report.confidence_score || 0) * 100;
+
+    document.getElementById("dashboardConfidence").textContent =
+        `${confidence.toFixed(0)}%`;
+
+    document.getElementById("dashboardConfidenceFill").style.width =
+        `${Math.min(100, Math.max(0, confidence))}%`;
+
+    document.getElementById("dashboardModelName").textContent =
+        report.model_name || "Model not recorded";
+}
+
+// ---------------------------------------------------------------------------
+// Incident-ID picker: click an incident to generate its RCA in the panel.
+// ---------------------------------------------------------------------------
+
+window.dashboardSelectedIncidentId = null;
+let pickerIncidents = [];
+let pickerRenderKey = "";
+let pickerLoadingIncidentId = null;
+// Incremented per click so a slow response for an earlier click can't
+// overwrite the RCA of the incident the user picked afterwards.
+let rcaRequestToken = 0;
+
+// Incident severities are Critical / High / Medium / Low.
+function incidentSeverityBucket(severity) {
+    const s = String(severity || "").toUpperCase();
+    if (s === "CRITICAL" || s === "HIGH" || s === "ERROR") return "error";
+    if (s === "MEDIUM" || s === "WARNING") return "warning";
+    return "info";
+}
+
+function isIncidentOpen(incident) {
+    return String(incident.status || "").toUpperCase() !== "RESOLVED";
+}
+
+async function loadIncidentPicker() {
+    try {
+        const payload = await fetchAPI("/incidents");
+        const incidents = payload?.data?.incidents || [];
+
+        pickerIncidents = incidents
+            .filter(incident => incident.id != null)
+            .sort((a, b) => b.id - a.id);
+
+        renderIncidentPicker();
+    } catch (error) {
+        console.error("Incident picker error:", error);
+
+        const list = document.getElementById("incidentIdList");
+        if (list && !pickerIncidents.length) {
+            list.innerHTML =
+                '<span class="log-id-empty">Unable to load incidents.</span>';
+        }
+    }
+}
+
+function renderIncidentPicker(force = false) {
+    const list = document.getElementById("incidentIdList");
+    if (!list) return;
+
+    const openOnly =
+        document.getElementById("incidentPickerOpenOnly")?.checked || false;
+
+    const incidents = openOnly
+        ? pickerIncidents.filter(isIncidentOpen)
+        : pickerIncidents;
+
+    // Skip re-rendering when nothing changed, so polling doesn't reset the
+    // list's scroll position under the user.
+    const key = [
+        openOnly,
+        window.dashboardSelectedIncidentId,
+        pickerLoadingIncidentId,
+        incidents.map(i => `${i.id}:${i.severity}:${i.status}`).join(",")
+    ].join("|");
+
+    if (!force && key === pickerRenderKey) return;
+    pickerRenderKey = key;
+
+    list.innerHTML = "";
+
+    if (!incidents.length) {
+        list.innerHTML = `<span class="log-id-empty">${
+            openOnly ? "No open incidents." : "No incidents available."
+        }</span>`;
+        return;
+    }
+
+    incidents.forEach(incident => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className =
+            `log-id-chip sev-${incidentSeverityBucket(incident.severity)}`;
+        chip.setAttribute("role", "option");
+
+        const selected = incident.id === window.dashboardSelectedIncidentId;
+        chip.setAttribute("aria-selected", String(selected));
+        if (selected) chip.classList.add("selected");
+        if (incident.id === pickerLoadingIncidentId) chip.classList.add("loading");
+
+        chip.title =
+            `${incident.severity || "Unknown"} · ${incident.status || "UNKNOWN"} · ` +
+            `${incident.service || "Unknown service"}\n` +
+            `${incident.root_cause || ""}`;
+
+        const dot = document.createElement("span");
+        dot.className = "log-id-dot";
+
+        const label = document.createElement("span");
+        label.textContent = `#${incident.id}`;
+
+        chip.append(dot, label);
+        chip.addEventListener("click", () => analyzeIncidentFromPicker(incident));
+
+        list.appendChild(chip);
+    });
+}
+
+function showSelectedIncidentHeader(incident) {
+    const severityEl = document.getElementById("incidentSeverity");
+    if (severityEl) {
+        severityEl.className =
+            `severity ${incidentSeverityBucket(incident.severity)}`;
+        severityEl.textContent =
+            `${String(incident.severity || "INCIDENT").toUpperCase()} · ` +
+            `${String(incident.status || "").toUpperCase()}`;
+    }
+
+    document.getElementById("incidentTitle").textContent =
+        `Incident #${incident.id} · ${incident.service || "Unknown service"}`;
+
+    // Timestamps are UTC; the API omits the zone suffix.
+    const raw = String(incident.created_at || "");
+    const when = raw
+        ? new Date(/(Z|[+-]\d\d:\d\d)$/i.test(raw) ? raw : `${raw}Z`).toLocaleString()
+        : "";
+
+    document.getElementById("incidentDescription").textContent =
+        `${incident.root_cause || "No description recorded."}` +
+        `${when ? ` (opened ${when})` : ""}`;
+}
+
+function showRCAMessage(rootCauseText, recommendationText) {
+    document.getElementById("dashboardRootCause").textContent = rootCauseText;
+    document.getElementById("dashboardRecommendation").textContent = recommendationText;
+    document.getElementById("dashboardConfidence").textContent = "--";
+    document.getElementById("dashboardConfidenceFill").style.width = "0%";
+    document.getElementById("dashboardModelName").textContent = "";
+}
+
+async function analyzeIncidentFromPicker(incident) {
+    const token = ++rcaRequestToken;
+
+    window.dashboardSelectedIncidentId = incident.id;
+    pickerLoadingIncidentId = incident.id;
+    renderIncidentPicker();
+
+    showSelectedIncidentHeader(incident);
+    showRCAMessage(
+        `Generating root cause analysis for incident #${incident.id}...`,
+        "Analyzing the incident and its linked logs. Reports that already " +
+        "exist load instantly; new ones can take longer if the AI model is enabled."
+    );
+
+    try {
+        const response = await fetch(
+            `${window.API_URL}/incidents/${encodeURIComponent(incident.id)}/analyze`,
+            { method: "POST", headers: { Accept: "application/json" } }
+        );
+
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            throw new Error(payload.detail || `HTTP ${response.status}`);
         }
 
-        const confidence =
-            Number(latest.confidence_score || 0) * 100;
+        if (token !== rcaRequestToken) return;
 
-        document.getElementById("dashboardConfidence").textContent =
-            `${confidence.toFixed(0)}%`;
+        const result = payload?.data || {};
+        const report = result.report;
+        if (!report) throw new Error("The server returned no report.");
 
-        document.getElementById("dashboardConfidenceFill").style.width =
-            `${Math.min(100, Math.max(0, confidence))}%`;
+        renderRCAReport(report);
 
+        const details = [report.model_name || "Model not recorded"];
+        if (result.analysis_source) details.push(result.analysis_source);
+        if (result.logs_analyzed != null) {
+            details.push(
+                `${result.logs_analyzed} linked log${result.logs_analyzed === 1 ? "" : "s"}`
+            );
+        }
         document.getElementById("dashboardModelName").textContent =
-            latest.model_name || "Model not recorded";
+            details.join(" · ");
+
+    } catch (error) {
+        if (token !== rcaRequestToken) return;
+
+        console.error(`RCA generation failed for incident ${incident.id}:`, error);
+        showRCAMessage(
+            `Could not generate an RCA for incident #${incident.id}.`,
+            `${error.message}. Click the incident ID again to retry.`
+        );
+
+    } finally {
+        if (token === rcaRequestToken) {
+            pickerLoadingIncidentId = null;
+            renderIncidentPicker();
+        }
     }
 }
 
@@ -521,7 +729,8 @@ async function refreshDashboard() {
             loadErrorMessages(),
             loadSystemStatus(),
             loadRecentLogs(),
-            loadLogFrequencyBanner()
+            loadLogFrequencyBanner(),
+            loadIncidentPicker()
         ]);
     } finally {
         if (button) button.disabled = false;
@@ -705,6 +914,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.getElementById("refreshDashboard")
         ?.addEventListener("click", pollDashboard);
+
+    document.getElementById("incidentPickerOpenOnly")
+        ?.addEventListener("change", () => renderIncidentPicker(true));
 
     pollDashboard();
     pollAIPanel();

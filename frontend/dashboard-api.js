@@ -346,6 +346,9 @@ async function loadRCAPanel() {
     const modelEl = document.getElementById("dashboardModelName");
     const recEl = document.getElementById("dashboardRecommendation");
 
+    // An incident picked by the user takes priority over the latest report.
+    if (window.dashboardSelectedIncidentId != null) return;
+
     if (latest) {
       if (rootCauseEl) rootCauseEl.textContent = latest.root_cause || latest.rootCause || "No RCA report loaded.";
       const conf = latest.confidence_score != null ? Number(latest.confidence_score) * 100 : 0;
@@ -363,41 +366,11 @@ async function loadRCAPanel() {
   }
 }
 
-async function loadIncidentSelector() {
-  const selector = document.getElementById("incidentSelector");
-  if (!selector) return;
-  try {
-    const response = await fetch(`${window.API_URL}/incidents`);
-    if (!response.ok) throw new Error(`Incidents request failed: ${response.status}`);
-    const payload = await response.json();
-    const data = payload?.data || {};
-    const incidents = Array.isArray(data.incidents) ? data.incidents : (Array.isArray(data) ? data : []);
-    if (!incidents.length) {
-      ["Payment Service", "User Service", "Order Service", "Notification Service", "Inventory Service", "API Gateway"].forEach((name, i) => {
-        const opt = document.createElement("option");
-        opt.value = i + 1;
-        opt.textContent = name;
-        selector.appendChild(opt);
-      });
-      return;
-    }
-    incidents.forEach((inc) => {
-      const opt = document.createElement("option");
-      opt.value = inc.id ?? inc.incident_id ?? "";
-      opt.textContent = inc.title || inc.name || `Incident ${inc.id ?? inc.incident_id ?? ""}`;
-      selector.appendChild(opt);
-    });
-  } catch (error) {
-    console.error("Incident selector load failed", error);
-  }
-}
-
 document.addEventListener(
   "DOMContentLoaded",
   () => {
     loadDashboardSummary();
     loadAlerts();
     loadRCAPanel();
-    loadIncidentSelector();
   }
 );
