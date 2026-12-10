@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 from sqlalchemy import text
 
@@ -830,39 +830,71 @@ for route in app.routes:
 # -------------------------------------------------------------------
 
 @app.get("/analytics/log-frequency", tags=["Analytics"])
-def log_frequency():
+def log_frequency(
+    tz_offset_minutes: int = Query(
+        0,
+        ge=-840,
+        le=840,
+        description=(
+            "Viewer's offset from UTC in minutes, as returned by JavaScript's "
+            "Date.getTimezoneOffset() (e.g. -330 for IST). Used so 'today' "
+            "and the peak hour follow the viewer's local day."
+        ),
+    )
+):
+    # Log timestamps are stored as naive UTC, so every window is computed
+    # in UTC here. MySQL's NOW()/CURDATE() use the server's local time and
+    # would shift the windows by the server's UTC offset.
+    local_delta = timedelta(minutes=-tz_offset_minutes)
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    local_midnight = (now_utc + local_delta).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    day_start_utc = local_midnight - local_delta
 
     db = SessionLocal()
 
     try:
 
-        today_logs = db.execute(text("""
-            SELECT COUNT(*)
-            FROM logs
-            WHERE DATE(timestamp) = CURDATE()
-        """)).scalar()
+        today_logs = db.execute(
+            text("SELECT COUNT(*) FROM logs WHERE timestamp >= :start"),
+            {"start": day_start_utc},
+        ).scalar()
 
-        last_hour_logs = db.execute(text("""
-            SELECT COUNT(*)
-            FROM logs
-            WHERE timestamp >= NOW() - INTERVAL 1 HOUR
-        """)).scalar()
+        last_hour_logs = db.execute(
+            text("SELECT COUNT(*) FROM logs WHERE timestamp >= :start"),
+            {"start": now_utc - timedelta(hours=1)},
+        ).scalar()
 
-        peak_hour = db.execute(text("""
-            SELECT
-                HOUR(timestamp) AS hour,
-                COUNT(*) AS total_logs
-            FROM logs
-            GROUP BY HOUR(timestamp)
-            ORDER BY total_logs DESC
-            LIMIT 1
-        """)).fetchone()
+        # Busiest hour of the viewer's current day, in their local time.
+        peak_hour = db.execute(
+            text("""
+                SELECT
+                    HOUR(DATE_ADD(timestamp, INTERVAL :shift MINUTE)) AS hour,
+                    COUNT(*) AS total_logs
+                FROM logs
+                WHERE timestamp >= :start
+                GROUP BY hour
+                ORDER BY total_logs DESC, hour DESC
+                LIMIT 1
+            """),
+            {"shift": -tz_offset_minutes, "start": day_start_utc},
+        ).fetchone()
+
+        last_log_at = db.execute(
+            text("SELECT MAX(timestamp) FROM logs")
+        ).scalar()
 
         return {
             "today_logs": today_logs,
             "last_hour_logs": last_hour_logs,
             "peak_hour": peak_hour.hour if peak_hour else None,
-            "peak_count": peak_hour.total_logs if peak_hour else 0
+            "peak_count": peak_hour.total_logs if peak_hour else 0,
+            "last_log_at": (
+                last_log_at.replace(tzinfo=timezone.utc).isoformat()
+                if last_log_at else None
+            ),
+            "server_time": now_utc.replace(tzinfo=timezone.utc).isoformat(),
         }
 
     finally:

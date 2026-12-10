@@ -57,46 +57,9 @@ async function loadDashboardSummary() {
   document.getElementById("totalFindings").textContent =
    summary.total_reports ?? 0;
 
-  // LOG FREQUENCY CARD
-  try {
-
-   const analytics =
-    await fetchAPI("/analytics/log-frequency");
-
-   const todayLogsElement =
-    document.getElementById("todayLogs");
-
-   const infoElement =
-    document.getElementById("logFrequencyInfo");
-
-   if (todayLogsElement) {
-
-    todayLogsElement.textContent =
-     analytics.today_logs ?? 0;
-
-   }
-
-   if (infoElement) {
-
-    infoElement.textContent =
-        `Last Hour: ${analytics.last_hour_logs ?? 0} | Peak Hour: ${analytics.peak_hour ?? "--"}:00 Hrs`;
-
-}
-
-  } catch (analyticsError) {
-
-   console.error(
-    "Analytics load failed:",
-    analyticsError
-   );
-
-  }
-
   dashboardLogs = data.logs || [];
 
-  document.getElementById("lastUpdated").textContent =
-   "Last updated: " +
-   new Date().toLocaleTimeString();
+  markDashboardUpdated();
 
   renderRCA(data.reports || []);
 
@@ -557,7 +520,8 @@ async function refreshDashboard() {
             loadServiceDistribution(),
             loadErrorMessages(),
             loadSystemStatus(),
-            loadRecentLogs()
+            loadRecentLogs(),
+            loadLogFrequencyBanner()
         ]);
     } finally {
         if (button) button.disabled = false;
@@ -605,32 +569,91 @@ async function loadAIIncidentIntelligence() {
 
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+// ---------------------------------------------------------------------------
+// Real-time updates
+// ---------------------------------------------------------------------------
 
-    document.getElementById("refreshDashboard")
-        ?.addEventListener("click", refreshDashboard);
+// How often the dashboard data is re-fetched while the tab is visible.
+const DASHBOARD_REFRESH_MS = 15000;
+// The AI panel may trigger a fresh RCA for a new error, so it polls slower.
+const AI_PANEL_REFRESH_MS = 60000;
+// How often the relative "x seconds ago" labels are re-rendered.
+const CLOCK_TICK_MS = 1000;
 
-    refreshDashboard();
+let lastDashboardUpdate = null;
+let lastLogAt = null;
+let latestFrequency = null;
+let dashboardRefreshInFlight = false;
+let aiPanelRefreshInFlight = false;
 
-    loadAIIncidentIntelligence();
+function formatRelativeTime(date) {
+    if (!date) return "--";
 
-    loadLogFrequencyBanner();
+    const seconds = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
 
-});
+    if (seconds < 5) return "just now";
+    if (seconds < 60) return `${seconds}s ago`;
 
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes} min ago`;
+
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} hr ago`;
+
+    const days = Math.floor(hours / 24);
+    return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+function formatHourRange(hour) {
+    if (hour === null || hour === undefined) return "--";
+
+    const pad = (value) => String(value).padStart(2, "0");
+    return `${pad(hour)}:00–${pad((hour + 1) % 24)}:00`;
+}
+
+function markDashboardUpdated() {
+    lastDashboardUpdate = new Date();
+    renderLiveStatus();
+}
+
+function renderLiveStatus() {
+    const updatedElement = document.getElementById("lastUpdated");
+
+    if (updatedElement && lastDashboardUpdate) {
+        updatedElement.textContent =
+            `🟢 Live · Last updated: ${lastDashboardUpdate.toLocaleTimeString()} ` +
+            `(${formatRelativeTime(lastDashboardUpdate)})`;
+    }
+
+    const bannerElement = document.getElementById("logFrequencyBanner");
+
+    if (bannerElement && latestFrequency) {
+        const peak = latestFrequency.peak_hour === null || latestFrequency.peak_hour === undefined
+            ? "--"
+            : `${formatHourRange(latestFrequency.peak_hour)} (${latestFrequency.peak_count} logs)`;
+
+        bannerElement.textContent =
+            `📊 Today: ${latestFrequency.today_logs ?? 0} logs` +
+            ` | Last Hour: ${latestFrequency.last_hour_logs ?? 0}` +
+            ` | Peak Hour Today: ${peak}` +
+            ` | Latest Log: ${formatRelativeTime(lastLogAt)}`;
+    }
+}
 
 async function loadLogFrequencyBanner() {
 
     try {
 
+        const offset = new Date().getTimezoneOffset();
+
         const analytics = await fetchAPI(
-            "/analytics/log-frequency"
+            `/analytics/log-frequency?tz_offset_minutes=${offset}`
         );
 
-        document.getElementById(
-            "logFrequencyBanner"
-        ).textContent =
-            `📊 Today: ${analytics.today_logs} logs | Last Hour: ${analytics.last_hour_logs} | Peak Hour: ${analytics.peak_hour}:00`;
+        latestFrequency = analytics;
+        lastLogAt = analytics.last_log_at ? new Date(analytics.last_log_at) : null;
+
+        markDashboardUpdated();
 
     } catch (error) {
 
@@ -639,6 +662,61 @@ async function loadLogFrequencyBanner() {
             error
         );
 
+        const updatedElement = document.getElementById("lastUpdated");
+        if (updatedElement) {
+            updatedElement.textContent =
+                "🔴 Connection lost · retrying" +
+                (lastDashboardUpdate
+                    ? ` · last data ${formatRelativeTime(lastDashboardUpdate)}`
+                    : "");
+        }
+
     }
 
 }
+
+async function pollDashboard() {
+    // Skip while hidden or while the previous refresh is still running,
+    // so slow responses never pile up overlapping requests.
+    if (document.hidden || dashboardRefreshInFlight) return;
+
+    dashboardRefreshInFlight = true;
+    try {
+        await refreshDashboard();
+    } finally {
+        dashboardRefreshInFlight = false;
+    }
+}
+
+async function pollAIPanel() {
+    if (document.hidden || aiPanelRefreshInFlight) return;
+
+    aiPanelRefreshInFlight = true;
+    try {
+        await loadAIIncidentIntelligence();
+    } finally {
+        aiPanelRefreshInFlight = false;
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+
+    document.getElementById("refreshDashboard")
+        ?.addEventListener("click", pollDashboard);
+
+    pollDashboard();
+    pollAIPanel();
+
+    setInterval(pollDashboard, DASHBOARD_REFRESH_MS);
+    setInterval(pollAIPanel, AI_PANEL_REFRESH_MS);
+    setInterval(renderLiveStatus, CLOCK_TICK_MS);
+
+    // Catch up immediately when the user returns to the tab.
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+            pollDashboard();
+            pollAIPanel();
+        }
+    });
+
+});
