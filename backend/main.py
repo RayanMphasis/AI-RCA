@@ -866,20 +866,26 @@ def log_frequency(
             {"start": now_utc - timedelta(hours=1)},
         ).scalar()
 
-        # Busiest hour of the viewer's current day, in their local time.
-        peak_hour = db.execute(
-            text("""
-                SELECT
-                    HOUR(DATE_ADD(timestamp, INTERVAL :shift MINUTE)) AS hour,
-                    COUNT(*) AS total_logs
-                FROM logs
-                WHERE timestamp >= :start
-                GROUP BY hour
-                ORDER BY total_logs DESC, hour DESC
-                LIMIT 1
-            """),
-            {"shift": -tz_offset_minutes, "start": day_start_utc},
-        ).fetchone()
+        # Busiest hour of day, in the viewer's local time. `start` limits
+        # it to today; None covers every stored log.
+        def busiest_hour(start=None):
+            where = "WHERE timestamp >= :start" if start else ""
+            return db.execute(
+                text(f"""
+                    SELECT
+                        HOUR(DATE_ADD(timestamp, INTERVAL :shift MINUTE)) AS hour,
+                        COUNT(*) AS total_logs
+                    FROM logs
+                    {where}
+                    GROUP BY hour
+                    ORDER BY total_logs DESC, hour DESC
+                    LIMIT 1
+                """),
+                {"shift": -tz_offset_minutes, "start": start},
+            ).fetchone()
+
+        peak_hour = busiest_hour(day_start_utc)
+        all_time_peak = busiest_hour()
 
         last_log_at = db.execute(
             text("SELECT MAX(timestamp) FROM logs")
@@ -890,6 +896,10 @@ def log_frequency(
             "last_hour_logs": last_hour_logs,
             "peak_hour": peak_hour.hour if peak_hour else None,
             "peak_count": peak_hour.total_logs if peak_hour else 0,
+            "all_time_peak_hour": all_time_peak.hour if all_time_peak else None,
+            "all_time_peak_count": (
+                all_time_peak.total_logs if all_time_peak else 0
+            ),
             "last_log_at": (
                 last_log_at.replace(tzinfo=timezone.utc).isoformat()
                 if last_log_at else None

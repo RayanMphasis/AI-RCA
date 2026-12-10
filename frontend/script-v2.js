@@ -628,14 +628,16 @@ function renderLiveStatus() {
     const bannerElement = document.getElementById("logFrequencyBanner");
 
     if (bannerElement && latestFrequency) {
-        const peak = latestFrequency.peak_hour === null || latestFrequency.peak_hour === undefined
-            ? "--"
-            : `${formatHourRange(latestFrequency.peak_hour)} (${latestFrequency.peak_count} logs)`;
+        const formatPeak = (hour, count) =>
+            hour === null || hour === undefined
+                ? "--"
+                : `${formatHourRange(hour)} (${count} logs)`;
 
         bannerElement.textContent =
             `📊 Today: ${latestFrequency.today_logs ?? 0} logs` +
             ` | Last Hour: ${latestFrequency.last_hour_logs ?? 0}` +
-            ` | Peak Hour Today: ${peak}` +
+            ` | Peak Hour Today: ${formatPeak(latestFrequency.peak_hour, latestFrequency.peak_count)}` +
+            ` | All-Time Peak: ${formatPeak(latestFrequency.all_time_peak_hour, latestFrequency.all_time_peak_count)}` +
             ` | Latest Log: ${formatRelativeTime(lastLogAt)}`;
     }
 }
