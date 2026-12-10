@@ -56,10 +56,6 @@
           <span>Reports</span>
         </a>
 
-        <a href="settings.html" class="nav-link">
-          <i class="fa-solid fa-gear"></i>
-          <span>Settings</span>
-        </a>
       </nav>
 
       <div class="sidebar-footer">
@@ -111,16 +107,6 @@
                 0
               </span>
             </button>
-          </div>
-
-          <div class="profile">
-            <div class="avatar">
-              <i class="fa-solid fa-user"></i>
-            </div>
-
-            <span>Admin</span>
-
-            <i class="fa-solid fa-chevron-down"></i>
           </div>
         </div>
       </header>
@@ -465,29 +451,37 @@
             class="incident-summary">
 
             <div>
-              <span class="severity warning">
+              <span id="incidentSeverity" class="severity warning">
                 INCIDENT
               </span>
 
               <h4 id="incidentTitle">
-                Select an incident for analysis
+                Select an incident to analyze
               </h4>
 
               <p id="incidentDescription">
-                Open the RCA page to inspect linked logs
-                and generate a root cause report.
+                Click an incident ID below to generate its root cause
+                report instantly.
               </p>
             </div>
 
-            <select
-              id="incidentSelector"
-              class="incident-selector"
-              aria-label="Select incident">
+            <div class="log-picker">
+              <div class="log-picker-header">
+                <span>Incidents (newest first)</span>
+                <label class="log-picker-filter">
+                  <input type="checkbox" id="incidentPickerOpenOnly">
+                  Open only
+                </label>
+              </div>
 
-              <option value="">
-                No incident selected
-              </option>
-            </select>
+              <div
+                id="incidentIdList"
+                class="log-id-list"
+                role="listbox"
+                aria-label="Select an incident to analyze">
+                <span class="log-id-empty">Loading incidents...</span>
+              </div>
+            </div>
           </div>
 
           <div class="rca-content-grid">

@@ -296,26 +296,6 @@ a:focus-visible {
   }
 }
 
-.profile {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--card-bg);
-}
-
-.avatar {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border-radius: 50%;
-  color: #fff;
-  background: var(--primary);
-}
-
 .dashboard-toolbar {
   display: flex;
   align-items: center;
@@ -861,18 +841,104 @@ a:focus-visible {
   margin-bottom: 6px;
 }
 
-.incident-selector {
-  flex-shrink: 0;
-  color: var(--primary);
+/* Clickable log-ID picker in the dashboard RCA panel */
+.log-picker {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.log-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 12px;
   font-weight: 700;
-  font-size: 13px;
-  background: #fff;
-  border: 1px solid #ddd6fe;
-  padding: 9px 16px;
-  border-radius: 999px;
-  box-shadow: 0 2px 8px rgb(79 70 229 / 12%);
+}
+
+.log-picker-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
-  max-width: 260px;
+  font-weight: 600;
+}
+
+.log-id-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 112px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.log-id-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #ddd6fe;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.log-id-chip:hover {
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgb(79 70 229 / 15%);
+}
+
+.log-id-chip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.log-id-chip.selected {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+
+.log-id-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+.log-id-chip.sev-error .log-id-dot {
+  background: #ef4444;
+}
+
+.log-id-chip.sev-warning .log-id-dot {
+  background: #f59e0b;
+}
+
+.log-id-chip.selected .log-id-dot {
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.log-id-chip.loading .log-id-dot {
+  animation: log-id-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes log-id-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.log-id-empty {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .rca-content-grid {
@@ -1330,8 +1396,7 @@ a:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .health-badge,
-  .profile {
+  .health-badge {
     width: 100%;
   }
 

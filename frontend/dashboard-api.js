@@ -36,7 +36,7 @@ async function loadDashboardSummary() {
         }
 
         const payload = await response.json();
-        const data = payload?.data || {};
+        const data = payload?.data || payload || {};
         const summary = data.summary || {};
 
         console.log("Dashboard summary loaded:", summary);
@@ -104,7 +104,6 @@ async function loadAlerts() {
         }
 
         const result = await response.json();
-
         const alerts = normalizeAlertsResponse(result);
 
         renderAlerts(container, alerts);
@@ -198,7 +197,6 @@ function renderAlerts(container, alerts) {
 
     alerts.forEach(alert => {
         const alertElement = createAlertElement(alert);
-
         container.appendChild(alertElement);
     });
 }
@@ -222,11 +220,9 @@ function createAlertElement(alert) {
     const content = document.createElement("div");
 
     const titleElement = document.createElement("strong");
-
     titleElement.textContent = getAlertTitle(alert);
 
     const messageElement = document.createElement("p");
-
     messageElement.textContent = getAlertMessage(alert);
 
     content.appendChild(titleElement);
@@ -316,7 +312,6 @@ function renderAlertsError(container, errorMessage) {
     errorItem.className = "alert-item alert-error";
 
     const title = document.createElement("strong");
-
     title.textContent = "Unable to load alerts";
 
     const message = document.createElement("p");
@@ -350,8 +345,7 @@ async function loadRCAPanel() {
         }
 
         const payload = await response.json();
-
-        const data = payload?.data || {};
+        const data = payload?.data || payload || {};
 
         const reports = Array.isArray(data.reports)
             ? data.reports
@@ -379,6 +373,14 @@ async function loadRCAPanel() {
 
         const recEl =
             document.getElementById("dashboardRecommendation");
+
+
+        // A manually selected incident takes priority
+        // over the latest report returned by the dashboard API.
+        if (window.dashboardSelectedIncidentId != null) {
+            return;
+        }
+
 
         if (latest) {
 
@@ -429,6 +431,8 @@ async function loadRCAPanel() {
                     recEl,
                     recommendationText
                 );
+            } else if (recommendationText) {
+                recEl.textContent = recommendationText;
             }
         }
 
@@ -466,8 +470,7 @@ async function loadIncidentSelector() {
         }
 
         const payload = await response.json();
-
-        const data = payload?.data || {};
+        const data = payload?.data || payload || {};
 
         const incidents = Array.isArray(data.incidents)
             ? data.incidents

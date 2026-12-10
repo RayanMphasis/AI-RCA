@@ -1,4 +1,3 @@
-
 /*
  * AI-RCA - Main Dashboard JavaScript
  * Backend: FastAPI
@@ -11,7 +10,6 @@ let logTrendChart = null;
 let serviceChart = null;
 let errorMessagesChart = null;
 let dashboardLogs = [];
-
 
 // --------------------------------------------------
 // API HELPER
@@ -32,7 +30,6 @@ async function fetchAPI(endpoint) {
     return await response.json();
 }
 
-
 // --------------------------------------------------
 // SAFE DOM HELPERS
 // --------------------------------------------------
@@ -52,7 +49,6 @@ function getElement(id) {
 function getPayloadData(payload) {
     return payload?.data || payload || {};
 }
-
 
 // --------------------------------------------------
 // LOG HELPERS
@@ -95,7 +91,6 @@ function getLogs(payload) {
 
     return [];
 }
-
 
 // --------------------------------------------------
 // 1. DASHBOARD KPI CARDS
@@ -150,7 +145,6 @@ async function loadDashboardSummary() {
     }
 }
 
-
 // --------------------------------------------------
 // 2. LOG FREQUENCY
 // --------------------------------------------------
@@ -183,7 +177,6 @@ async function loadLogFrequencyBanner() {
     }
 }
 
-
 // --------------------------------------------------
 // 3. LOG LEVEL TREND
 // --------------------------------------------------
@@ -198,7 +191,6 @@ async function loadLogTrend() {
     try {
         let values = [0, 0, 0];
 
-        // Use the supported dashboard endpoint first.
         const dashboardPayload = await fetchAPI("/dashboard");
         const dashboardData = getPayloadData(dashboardPayload);
         const counts = dashboardData.log_severity || {};
@@ -267,7 +259,6 @@ async function loadLogTrend() {
         console.error("Log trend error:", error);
     }
 }
-
 
 // --------------------------------------------------
 // 4. LOGS BY SERVICE
@@ -370,7 +361,6 @@ async function loadServiceDistribution() {
     }
 }
 
-
 // --------------------------------------------------
 // 5. SYSTEM STATUS
 // --------------------------------------------------
@@ -384,7 +374,6 @@ async function loadSystemStatus() {
     }
 
     try {
-        // Backend route is /status, not /system/status.
         const status = await fetchAPI("/status");
 
         const services = [
@@ -447,7 +436,6 @@ async function loadSystemStatus() {
         }
     }
 }
-
 
 // --------------------------------------------------
 // 6. TOP ERROR MESSAGES
@@ -534,7 +522,6 @@ async function loadErrorMessages() {
     }
 }
 
-
 // --------------------------------------------------
 // 7. RECENT LOGS
 // --------------------------------------------------
@@ -588,7 +575,6 @@ async function loadRecentLogs() {
     }
 }
 
-
 // --------------------------------------------------
 // 8. RCA FINDINGS
 // --------------------------------------------------
@@ -623,57 +609,293 @@ function renderRCA(reports) {
         list.textContent = "No RCA findings available.";
     }
 
+    if (window.dashboardSelectedIncidentId != null) return;
+
     const latest = reports[0];
 
-    if (!latest) {
-        return;
-    }
+    if (!latest) return;
+    renderRCAReport(latest);
+}
 
-    setText(
-        "dashboardRootCause",
-        latest.root_cause || "Not available"
-    );
+function renderRCAReport(report) {
+    setText("dashboardRootCause", report.root_cause || "Not available");
 
-    const recommendationElement =
-        getElement("dashboardRecommendation");
+    const recEl = getElement("dashboardRecommendation");
 
-    if (recommendationElement) {
-        if (
-            latest.recommendation &&
-            typeof window.renderRecommendation === "function"
-        ) {
-            window.renderRecommendation(
-                recommendationElement,
-                latest.recommendation
-            );
+    if (recEl) {
+        if (report.recommendation && typeof window.renderRecommendation === "function") {
+            window.renderRecommendation(recEl, report.recommendation);
         } else {
-            recommendationElement.textContent =
-                latest.recommendation ||
-                "No recommendation available";
+            recEl.textContent = report.recommendation || "No recommendation available";
         }
     }
 
-    const confidence =
-        Number(latest.confidence_score || 0) * 100;
+    const confidence = Number(report.confidence_score || 0) * 100;
 
-    setText(
-        "dashboardConfidence",
-        `${confidence.toFixed(0)}%`
-    );
+    setText("dashboardConfidence", `${confidence.toFixed(0)}%`);
 
     const fill = getElement("dashboardConfidenceFill");
 
     if (fill) {
-        fill.style.width =
-            `${Math.min(100, Math.max(0, confidence))}%`;
+        fill.style.width = `${Math.min(100, Math.max(0, confidence))}%`;
     }
 
-    setText(
-        "dashboardModelName",
-        latest.model_name || "Model not recorded"
-    );
+    setText("dashboardModelName", report.model_name || "Model not recorded");
 }
 
+// --------------------------------------------------
+// INCIDENT-ID PICKER
+// --------------------------------------------------
+
+window.dashboardSelectedIncidentId = window.dashboardSelectedIncidentId ?? null;
+
+let pickerIncidents = [];
+let pickerRenderKey = "";
+let pickerLoadingIncidentId = null;
+let rcaRequestToken = 0;
+
+function incidentSeverityBucket(severity) {
+    const s = String(severity || "").toUpperCase();
+
+    if (["CRITICAL", "HIGH", "ERROR"].includes(s)) return "error";
+    if (["MEDIUM", "WARNING"].includes(s)) return "warning";
+
+    return "info";
+}
+
+function isIncidentOpen(incident) {
+    return String(incident.status || "").toUpperCase() !== "RESOLVED";
+}
+
+async function loadIncidentPicker() {
+    const list = getElement("incidentIdList");
+
+    if (!list) return;
+
+    try {
+        const payload = await fetchAPI("/incidents");
+        const data = payload?.data || payload || {};
+
+        const incidents = Array.isArray(data.incidents)
+            ? data.incidents
+            : Array.isArray(data) ? data : [];
+
+        pickerIncidents = incidents
+            .filter(incident => incident.id != null)
+            .sort((a, b) => Number(b.id) - Number(a.id));
+
+        renderIncidentPicker();
+
+    } catch (error) {
+        console.error("Incident picker error:", error);
+
+        if (list && !pickerIncidents.length) {
+            list.innerHTML =
+                '<span class="log-id-empty">Unable to load incidents.</span>';
+        }
+    }
+}
+
+function renderIncidentPicker(force = false) {
+    const list = getElement("incidentIdList");
+
+    if (!list) return;
+
+    const openOnly =
+        getElement("incidentPickerOpenOnly")?.checked || false;
+
+    const incidents = openOnly
+        ? pickerIncidents.filter(isIncidentOpen)
+        : pickerIncidents;
+
+    const key = [
+        openOnly,
+        window.dashboardSelectedIncidentId,
+        pickerLoadingIncidentId,
+        incidents.map(i => `${i.id}:${i.severity}:${i.status}`).join(",")
+    ].join("|");
+
+    if (!force && key === pickerRenderKey) return;
+
+    pickerRenderKey = key;
+    list.innerHTML = "";
+
+    if (!incidents.length) {
+        list.innerHTML = `<span class="log-id-empty">${
+            openOnly ? "No open incidents." : "No incidents available."
+        }</span>`;
+
+        return;
+    }
+
+    incidents.forEach(incident => {
+        const chip = document.createElement("button");
+
+        chip.type = "button";
+        chip.className =
+            `log-id-chip sev-${incidentSeverityBucket(incident.severity)}`;
+
+        chip.setAttribute("role", "option");
+
+        const selected =
+            String(incident.id) === String(window.dashboardSelectedIncidentId);
+
+        chip.setAttribute("aria-selected", String(selected));
+
+        if (selected) chip.classList.add("selected");
+
+        if (String(incident.id) === String(pickerLoadingIncidentId)) {
+            chip.classList.add("loading");
+        }
+
+        chip.title =
+            `${incident.severity || "Unknown"} · ${incident.status || "UNKNOWN"} · ` +
+            `${incident.service || incident.service_name || "Unknown service"}\n` +
+            `${incident.root_cause || ""}`;
+
+        const dot = document.createElement("span");
+        dot.className = "log-id-dot";
+
+        const label = document.createElement("span");
+        label.textContent = `#${incident.id}`;
+
+        chip.append(dot, label);
+
+        chip.addEventListener("click", () => {
+            analyzeIncidentFromPicker(incident);
+        });
+
+        list.appendChild(chip);
+    });
+}
+
+function showSelectedIncidentHeader(incident) {
+    const severityEl = getElement("incidentSeverity");
+
+    if (severityEl) {
+        severityEl.className =
+            `severity ${incidentSeverityBucket(incident.severity)}`;
+
+        severityEl.textContent =
+            `${String(incident.severity || "INCIDENT").toUpperCase()} · ` +
+            `${String(incident.status || "").toUpperCase()}`;
+    }
+
+    const title = getElement("incidentTitle");
+
+    if (title) {
+        title.textContent =
+            `Incident #${incident.id} · ${incident.service || incident.service_name || "Unknown service"}`;
+    }
+
+    const description = getElement("incidentDescription");
+
+    if (description) {
+        const raw = String(incident.created_at || "");
+
+        const when = raw
+            ? new Date(/(Z|[+-]\d\d:\d\d)$/i.test(raw) ? raw : `${raw}Z`).toLocaleString()
+            : "";
+
+        description.textContent =
+            `${incident.root_cause || "No description recorded."}` +
+            `${when ? ` (opened ${when})` : ""}`;
+    }
+}
+
+function showRCAMessage(rootCauseText, recommendationText) {
+    setText("dashboardRootCause", rootCauseText);
+    setText("dashboardRecommendation", recommendationText);
+    setText("dashboardConfidence", "--");
+
+    const fill = getElement("dashboardConfidenceFill");
+
+    if (fill) {
+        fill.style.width = "0%";
+    }
+
+    setText("dashboardModelName", "");
+}
+
+async function analyzeIncidentFromPicker(incident) {
+    const token = ++rcaRequestToken;
+
+    window.dashboardSelectedIncidentId = incident.id;
+    pickerLoadingIncidentId = incident.id;
+
+    renderIncidentPicker();
+
+    showSelectedIncidentHeader(incident);
+
+    showRCAMessage(
+        `Generating root cause analysis for incident #${incident.id}...`,
+        "Analyzing the incident and its linked logs. Please wait."
+    );
+
+    try {
+        const response = await fetch(
+            `${window.API_URL}/incidents/${encodeURIComponent(incident.id)}/analyze`,
+            {
+                method: "POST",
+                headers: {
+                    Accept: "application/json"
+                }
+            }
+        );
+
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            throw new Error(payload.detail || `HTTP ${response.status}`);
+        }
+
+        if (token !== rcaRequestToken) return;
+
+        const result = payload?.data || {};
+        const report = result.report;
+
+        if (!report) {
+            throw new Error("The server returned no report.");
+        }
+
+        renderRCAReport(report);
+
+        const details = [
+            report.model_name || "Model not recorded"
+        ];
+
+        if (result.analysis_source) {
+            details.push(result.analysis_source);
+        }
+
+        if (result.logs_analyzed != null) {
+            details.push(
+                `${result.logs_analyzed} linked log${result.logs_analyzed === 1 ? "" : "s"}`
+            );
+        }
+
+        setText("dashboardModelName", details.join(" · "));
+
+    } catch (error) {
+        if (token !== rcaRequestToken) return;
+
+        console.error(
+            `RCA generation failed for incident ${incident.id}:`,
+            error
+        );
+
+        showRCAMessage(
+            `Could not generate an RCA for incident #${incident.id}.`,
+            `${error.message}. Click the incident ID again to retry.`
+        );
+
+    } finally {
+        if (token === rcaRequestToken) {
+            pickerLoadingIncidentId = null;
+            renderIncidentPicker();
+        }
+    }
+}
 
 // --------------------------------------------------
 // 9. REFRESH DASHBOARD
@@ -693,7 +915,9 @@ async function refreshDashboard() {
             loadServiceDistribution(),
             loadErrorMessages(),
             loadSystemStatus(),
-            loadRecentLogs()
+            loadRecentLogs(),
+            loadLogFrequencyBanner(),
+            loadIncidentPicker()
         ]);
 
     } finally {
@@ -702,7 +926,6 @@ async function refreshDashboard() {
         }
     }
 }
-
 
 // --------------------------------------------------
 // 10. AI INCIDENT INTELLIGENCE
@@ -718,11 +941,11 @@ async function loadAIIncidentIntelligence() {
     }
 
     try {
-        // Try the latest-error endpoint first.
         let data;
 
         try {
             data = await fetchAPI("/logs/latest-error");
+
         } catch (error) {
             console.warn(
                 "Latest error endpoint unavailable. Using logs fallback."
@@ -744,6 +967,7 @@ async function loadAIIncidentIntelligence() {
                 setText("aiSource", "--");
                 setText("aiSimilarity", "--");
                 setText("aiRecommendation", "--");
+
                 return;
             }
 
@@ -783,41 +1007,188 @@ async function loadAIIncidentIntelligence() {
     }
 }
 
+// --------------------------------------------------
+// REAL-TIME DASHBOARD UPDATES
+// --------------------------------------------------
+
+const DASHBOARD_REFRESH_MS = 15000;
+const AI_PANEL_REFRESH_MS = 60000;
+const CLOCK_TICK_MS = 1000;
+
+let lastDashboardUpdate = null;
+let lastLogAt = null;
+let latestFrequency = null;
+let dashboardRefreshInFlight = false;
+let aiPanelRefreshInFlight = false;
+
+function formatRelativeTime(date) {
+    if (!date) return "--";
+
+    const seconds = Math.max(
+        0,
+        Math.round((Date.now() - date.getTime()) / 1000)
+    );
+
+    if (seconds < 5) return "just now";
+    if (seconds < 60) return `${seconds}s ago`;
+
+    const minutes = Math.floor(seconds / 60);
+
+    if (minutes < 60) {
+        return `${minutes} min ago`;
+    }
+
+    const hours = Math.floor(minutes / 60);
+
+    if (hours < 24) {
+        return `${hours} hr ago`;
+    }
+
+    const days = Math.floor(hours / 24);
+
+    return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+function formatHourRange(hour) {
+    if (hour === null || hour === undefined) {
+        return "--";
+    }
+
+    const pad = value => String(value).padStart(2, "0");
+
+    return `${pad(hour)}:00–${pad((hour + 1) % 24)}:00`;
+}
+
+function markDashboardUpdated() {
+    lastDashboardUpdate = new Date();
+    renderLiveStatus();
+}
+
+function renderLiveStatus() {
+    const updatedElement = document.getElementById("lastUpdated");
+
+    if (updatedElement && lastDashboardUpdate) {
+        updatedElement.textContent =
+            `🟢 Live · Last updated: ${lastDashboardUpdate.toLocaleTimeString()} ` +
+            `(${formatRelativeTime(lastDashboardUpdate)})`;
+    }
+
+    const bannerElement = document.getElementById("logFrequencyBanner");
+
+    if (bannerElement && latestFrequency) {
+        const formatPeak = (hour, count) =>
+            hour === null || hour === undefined
+                ? "--"
+                : `${formatHourRange(hour)} (${count} logs)`;
+
+        bannerElement.textContent =
+            `📊 Today: ${latestFrequency.today_logs ?? 0} logs` +
+            ` | Last Hour: ${latestFrequency.last_hour_logs ?? 0}` +
+            ` | Peak Hour Today: ${formatPeak(latestFrequency.peak_hour, latestFrequency.peak_count)}` +
+            ` | All-Time Peak: ${formatPeak(latestFrequency.all_time_peak_hour, latestFrequency.all_time_peak_count)}` +
+            ` | Latest Log: ${formatRelativeTime(lastLogAt)}`;
+    }
+}
+
+async function loadLogFrequencyBanner() {
+    try {
+        const offset = new Date().getTimezoneOffset();
+
+        const analytics = await fetchAPI(
+            `/analytics/log-frequency?tz_offset_minutes=${offset}`
+        );
+
+        latestFrequency = analytics;
+
+        lastLogAt = analytics.last_log_at
+            ? new Date(analytics.last_log_at)
+            : null;
+
+        markDashboardUpdated();
+
+    } catch (error) {
+        console.error(
+            "Log frequency banner error:",
+            error
+        );
+
+        const updatedElement = document.getElementById("lastUpdated");
+
+        if (updatedElement) {
+            updatedElement.textContent =
+                "🔴 Connection lost · retrying" +
+                (lastDashboardUpdate
+                    ? ` · last data ${formatRelativeTime(lastDashboardUpdate)}`
+                    : "");
+        }
+    }
+}
+
+async function pollDashboard() {
+    if (document.hidden || dashboardRefreshInFlight) {
+        return;
+    }
+
+    dashboardRefreshInFlight = true;
+
+    try {
+        await refreshDashboard();
+
+    } finally {
+        dashboardRefreshInFlight = false;
+    }
+}
+
+async function pollAIPanel() {
+    if (document.hidden || aiPanelRefreshInFlight) {
+        return;
+    }
+
+    aiPanelRefreshInFlight = true;
+
+    try {
+        await loadAIIncidentIntelligence();
+
+    } finally {
+        aiPanelRefreshInFlight = false;
+    }
+}
 
 // --------------------------------------------------
-// 11. INITIALIZE DASHBOARD
+// DASHBOARD INITIALIZATION
 // --------------------------------------------------
 
 document.addEventListener("DOMContentLoaded", () => {
-    const refreshButton = getElement("refreshDashboard");
-
-    if (refreshButton) {
-        refreshButton.addEventListener(
-            "click",
-            refreshDashboard
-        );
-    }
-
-    /*
-     * Only initialize dashboard widgets when dashboard
-     * elements exist. This prevents unnecessary API calls
-     * from alerts.html, logs.html and other pages.
-     */
-
     const isDashboardPage = Boolean(
         getElement("totalLogs") ||
         getElement("logTrendChart") ||
         getElement("serviceChart") ||
         getElement("recentLogsBody") ||
-        getElement("refreshDashboard")
+        getElement("refreshDashboard") ||
+        getElement("incidentIdList")
     );
 
     if (!isDashboardPage) {
         return;
     }
 
-    refreshDashboard();
+    getElement("refreshDashboard")
+        ?.addEventListener("click", pollDashboard);
 
-    loadAIIncidentIntelligence();
+    getElement("incidentPickerOpenOnly")
+        ?.addEventListener("change", () => renderIncidentPicker(true));
 
+    pollDashboard();
+    pollAIPanel();
+
+    setInterval(pollDashboard, DASHBOARD_REFRESH_MS);
+    setInterval(pollAIPanel, AI_PANEL_REFRESH_MS);
+    setInterval(renderLiveStatus, CLOCK_TICK_MS);
+
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+            pollDashboard();
+            pollAIPanel();
+        }
+    });
 });
