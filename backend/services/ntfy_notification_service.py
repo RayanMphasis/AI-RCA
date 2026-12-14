@@ -1,9 +1,12 @@
 
 import os
 import logging
+import time
 import requests
 
 from pathlib import Path
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from dotenv import load_dotenv
 
 # --------------------------------------------------
@@ -25,6 +28,49 @@ NTFY_URL = (
     else None
 )
 
+MAX_RETRIES = 3
+BASE_RETRY_DELAY = 5
+MAX_RETRY_DELAY = 60
+
+
+# --------------------------------------------------
+# RETRY DELAY
+# --------------------------------------------------
+
+def get_retry_delay(response, attempt):
+    retry_after = response.headers.get("Retry-After")
+
+    if retry_after:
+        try:
+            return min(
+                max(float(retry_after), 1),
+                MAX_RETRY_DELAY
+            )
+        except ValueError:
+            try:
+                retry_time = parsedate_to_datetime(retry_after)
+
+                if retry_time.tzinfo is None:
+                    retry_time = retry_time.replace(
+                        tzinfo=timezone.utc
+                    )
+
+                seconds = (
+                    retry_time - datetime.now(timezone.utc)
+                ).total_seconds()
+
+                return min(
+                    max(seconds, 1),
+                    MAX_RETRY_DELAY
+                )
+            except (ValueError, TypeError, OverflowError):
+                pass
+
+    return min(
+        BASE_RETRY_DELAY * (2 ** attempt),
+        MAX_RETRY_DELAY
+    )
+
 
 # --------------------------------------------------
 # SEND NTFY NOTIFICATION
@@ -36,8 +82,10 @@ def send_ntfy_notification(
     priority="high"
 ):
     """
-    Send AI-RCA alert notifications to the developer
-    through the configured ntfy topic.
+    Send AI-RCA notifications through ntfy.
+
+    Retries temporary HTTP 429 rate-limit responses
+    using Retry-After or exponential backoff.
     """
 
     if not NTFY_TOPIC or not NTFY_URL:
@@ -46,40 +94,61 @@ def send_ntfy_notification(
         )
         return False
 
-    try:
-        response = requests.post(
-            NTFY_URL,
-            data=message.encode("utf-8"),
-            headers={
-                "Title": title,
-                "Priority": priority,
-                "Tags": "warning"
-            },
-            timeout=15
-        )
+    headers = {
+        "Title": str(title),
+        "Priority": str(priority),
+        "Tags": "warning"
+    }
 
-        response.raise_for_status()
+    for attempt in range(MAX_RETRIES + 1):
+        try:
+            response = requests.post(
+                NTFY_URL,
+                data=str(message).encode("utf-8"),
+                headers=headers,
+                timeout=15
+            )
 
-        logger.info(
-            "ntfy notification sent successfully."
-        )
+            if response.status_code == 429:
+                if attempt >= MAX_RETRIES:
+                    logger.error(
+                        "ntfy rate limit persisted after %s retries.",
+                        MAX_RETRIES
+                    )
+                    return False
 
-        return True
+                delay = get_retry_delay(response, attempt)
 
-    except requests.RequestException as error:
+                logger.warning(
+                    "ntfy rate limited the request. "
+                    "Retry %s/%s in %.1f seconds.",
+                    attempt + 1,
+                    MAX_RETRIES,
+                    delay
+                )
 
-        logger.exception(
-            "ntfy notification failed: %s",
-            error
-        )
+                time.sleep(delay)
+                continue
 
-        return False
+            response.raise_for_status()
 
-    except Exception as error:
+            logger.info(
+                "ntfy notification sent successfully."
+            )
 
-        logger.exception(
-            "Unexpected ntfy error: %s",
-            error
-        )
+            return True
 
-        return False
+        except requests.RequestException as error:
+            logger.error(
+                "ntfy notification request failed: %s",
+                error
+            )
+            return False
+
+        except Exception:
+            logger.exception(
+                "Unexpected ntfy notification error."
+            )
+            return False
+
+    return False
